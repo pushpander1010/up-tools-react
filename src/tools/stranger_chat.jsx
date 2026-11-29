@@ -91,6 +91,14 @@ function ImgGlyph({ size = 18 }) {
     </svg>
   )
 }
+function CamGlyph({ size = 18 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M4 8h2.5l1.5-2h8l1.5 2H20a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z" />
+      <circle cx="12" cy="13" r="3.2" />
+    </svg>
+  )
+}
 function SmileGlyph({ size = 18 }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -171,6 +179,7 @@ export default function stranger_chat() {
   const [callSecs, setCallSecs] = useState(0)
   const [muted, setMuted] = useState(false)
   const [online, setOnline] = useState(null)
+  const [waiting, setWaiting] = useState(null)
   const wsRef = useRef(null)
   const aesRef = useRef(null)
   const pendingRef = useRef([])
@@ -201,13 +210,50 @@ export default function stranger_chat() {
   const [connected, setConnected] = useState(false)
   const [unread, setUnread] = useState(0)
   const [showJump, setShowJump] = useState(false)
-  const [chatH, setChatH] = useState(() => {
+  // Height is driven by the VISUAL viewport, so an on-screen keyboard shrinks the
+  // chat box smoothly instead of leaving a fixed 560px panel for the browser to
+  // scroll around (that scroll was the "chat jumps up then back down" bug).
+  const computeChatH = useCallback(() => {
     try {
-      const vh = window.innerHeight || 700
+      const vv = window.visualViewport
+      const vh = (vv && vv.height) || window.innerHeight || 700
       const wide = (window.innerWidth || 400) >= 640
-      return Math.max(420, Math.min(vh - (wide ? 210 : 150), 720))
+      const keyboardUp = !!vv && vv.height < (window.innerHeight || vh) - 120
+      const floor = keyboardUp ? 260 : 420
+      return Math.max(floor, Math.min(vh - (wide ? 210 : 150), 720))
     } catch { return 560 }
-  })
+  }, [])
+  const [chatH, setChatH] = useState(computeChatH)
+  const chatBoxRef = useRef(null)
+  useEffect(() => {
+    const apply = () => setChatH(computeChatH())
+    apply()
+    const vv = window.visualViewport
+    try { vv && vv.addEventListener('resize', apply) } catch {}
+    try { vv && vv.addEventListener('scroll', apply) } catch {}
+    window.addEventListener('resize', apply)
+    window.addEventListener('orientationchange', apply)
+    // keep the message box in view once the keyboard has finished animating
+    const onFocusIn = (e) => {
+      const t = e.target
+      if (!t || (t.tagName !== 'INPUT' && t.tagName !== 'TEXTAREA')) return
+      setTimeout(() => {
+        try {
+          setChatH(computeChatH())
+          const el = chatBoxRef.current
+          if (el && el.scrollIntoView) el.scrollIntoView({ block: 'end', behavior: 'smooth' })
+        } catch {}
+      }, 280)
+    }
+    document.addEventListener('focusin', onFocusIn)
+    return () => {
+      try { vv && vv.removeEventListener('resize', apply) } catch {}
+      try { vv && vv.removeEventListener('scroll', apply) } catch {}
+      window.removeEventListener('resize', apply)
+      window.removeEventListener('orientationchange', apply)
+      document.removeEventListener('focusin', onFocusIn)
+    }
+  }, [computeChatH])
   const stageRef = useRef(stage); stageRef.current = stage
   const roomRef = useRef(room); roomRef.current = room
   const meRef = useRef(me); meRef.current = me
@@ -297,6 +343,10 @@ export default function stranger_chat() {
         if (!r.ok) return
         const j = await r.json()
         if (stop) return
+        // "online" counts every socket (including people already chatting), so a
+        // lone pair used to read "2 online" while nobody was actually available.
+        // Show what a visitor can match RIGHT NOW: waiting count.
+        if (typeof j.waiting === 'number') { setWaiting(j.waiting); waitingRef.current = j.waiting }
         if (typeof j.online === 'number') setOnline(j.online)
         else if (typeof j.waiting === 'number') setOnline(j.waiting + (j.paired || 0) * 2)
       } catch {}
@@ -322,6 +372,10 @@ export default function stranger_chat() {
     try { el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' }) } catch { el.scrollTop = el.scrollHeight }
   }, [])
 
+  const waitingRef = useRef(null)
+  const relaxRef = useRef(false)
+  const relaxTimerRef = useRef(null)
+  const pairsLocalRef = useRef(false)
   const cidRef = useRef(null)
   if (!cidRef.current) {
     try { cidRef.current = Math.random().toString(36).slice(2) + Date.now().toString(36) } catch { cidRef.current = 'x' }
@@ -489,7 +543,26 @@ export default function stranger_chat() {
       try { m = JSON.parse(ev.data) } catch { return }
       lastSeenRef.current = Date.now()
       if (m.t === 'pong') { pongSeenRef.current = true; return }
-      if (m.t === 'waiting') { setStatus('Waiting for a stranger… keep this tab open 💗') }
+      if (m.t === 'waiting') {
+        setStatus('Waiting for a stranger… keep this tab open 💗')
+        // Filters can dead-end (both sides are M looking for F). After 14s we
+        // re-join with want=ANY so the wait can never hang forever.
+        if (relaxRef.current && !pairsLocalRef.current && !relaxTimerRef.current) {
+          relaxTimerRef.current = setTimeout(() => {
+            relaxTimerRef.current = null
+            if (!relaxRef.current || pairsLocalRef.current) return
+            const ws2 = wsRef.current
+            if (!ws2 || ws2.readyState !== 1) return
+            try {
+              ws2.send(JSON.stringify({ t: 'next' }))
+              ws2.send(JSON.stringify({ t: 'join', me: meRef.current, want: 'ANY', adult: true, cid: cidRef.current }))
+              wantRef.current = 'ANY'
+              setWant('ANY')
+              setNotice('Widened the search to everyone so you do not wait forever. 💗')
+            } catch {}
+          }, 14000)
+        }
+      }
       else if (m.t === 'warn') setNotice(String(m.msg || 'Slow down a little 💕'))
       else if (m.t === 'error') { setNotice(String(m.msg || 'Something went wrong.')); setStatus(String(m.msg || 'Something went wrong.')) }
       else if (m.t === 'left') endSession('Ready — press Start to meet a stranger. 💕')
@@ -500,6 +573,9 @@ export default function stranger_chat() {
         setUnread(0); setShowJump(false)
         nearBottomRef.current = true
         hidePeerAct()
+        relaxRef.current = false
+        pairsLocalRef.current = true
+        if (relaxTimerRef.current) { clearTimeout(relaxTimerRef.current); relaxTimerRef.current = null }
         setStatus('💘 Connected. Messages are end-to-end encrypted.')
         push('sys', 'text', '💘 Stranger connected. Say hi! (🔒 E2E encrypted)')
         try { document.title = '💘 Stranger found! — UpTools' } catch {}
@@ -692,6 +768,9 @@ export default function stranger_chat() {
     pendingActionRef.current = null
     retryCountRef.current = 0
     setStage('matching')
+    relaxRef.current = true
+    pairsLocalRef.current = false
+    if (relaxTimerRef.current) { clearTimeout(relaxTimerRef.current); relaxTimerRef.current = null }
     setStatus('Checking server… 💕')
     setConn('connecting')
     // Preflight: plain HTTPS first. If this fails the phone's network has not
@@ -1266,7 +1345,11 @@ export default function stranger_chat() {
             <div className="flex items-center gap-2 flex-wrap">
               <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/25 text-[11px] font-extrabold text-white tracking-wide">
                 <span className="w-1.5 h-1.5 rounded-full bg-green-300 animate-pulse" />
-                {online === null ? 'connecting…' : `${online} online now`}
+                {waiting !== null && waiting > 0
+                  ? `${waiting} waiting to chat`
+                  : online === null ? 'connecting…'
+                  : online > 0 ? `${online} online · all in chats`
+                  : 'be the first online'}
               </span>
               <span className="px-2.5 py-1 rounded-full bg-black/25 text-[11px] font-extrabold text-white tracking-wide">18+ · NO SIGN-UP</span>
             </div>
@@ -1398,7 +1481,7 @@ export default function stranger_chat() {
         )}
 
         {stage === 'chat' && (
-          <div className="relative border border-white/10 rounded-3xl overflow-hidden flex flex-col" style={{ background: '#0b141a', height: chatH }}>
+          <div ref={chatBoxRef} className="relative border border-white/10 rounded-3xl overflow-hidden flex flex-col" style={{ background: '#0b141a', height: chatH, maxHeight: '100%' }}>
             {/* header — fixed height with a live connection pill */}
             <div className="h-14 px-3 flex items-center gap-2 shrink-0" style={{ background: '#1f2c34' }}>
               <div className="relative shrink-0">
@@ -1506,9 +1589,16 @@ export default function stranger_chat() {
               )}
               <div className="flex items-center gap-1.5 px-2.5 py-2" style={{ background: '#1f2c34' }}>
               <button onClick={() => setShowPics(v => !v)} title="Stickers" className={`w-9 h-9 shrink-0 flex items-center justify-center rounded-full transition-all active:scale-95 cursor-pointer ${showPics ? 'text-green-300 bg-white/10' : 'text-slate-400 hover:text-green-300 hover:bg-white/10'}`}><SmileGlyph /></button>
-              <label className="w-9 h-9 shrink-0 flex items-center justify-center rounded-full text-slate-400 hover:text-green-300 hover:bg-white/10 active:scale-95 transition-all cursor-pointer" title="Send image">
-                <ImgGlyph /><input type="file" accept="image/*" className="hidden" onChange={e => { sendImage(e.target.files?.[0]); e.target.value = '' }} />
-</label>
+              <label className="w-9 h-9 shrink-0 flex items-center justify-center rounded-full text-slate-400 hover:text-green-300 hover:bg-white/10 active:scale-95 transition-all cursor-pointer relative overflow-hidden" title="Send image from gallery">
+                <ImgGlyph />
+                <input type="file" accept="image/*" onChange={e => { sendImage(e.target.files?.[0]); e.target.value = '' }}
+                  className="absolute inset-0 w-full h-full opacity-0 cursor-pointer" style={{ fontSize: 0 }} />
+              </label>
+              <label className="w-9 h-9 shrink-0 flex items-center justify-center rounded-full text-slate-400 hover:text-green-300 hover:bg-white/10 active:scale-95 transition-all cursor-pointer relative overflow-hidden" title="Take a photo">
+                <CamGlyph />
+                <input type="file" accept="image/*" capture="environment" onChange={e => { sendImage(e.target.files?.[0]); e.target.value = '' }}
+                  className="absolute inset-0 w-full h-full opacity-0 cursor-pointer" style={{ fontSize: 0 }} />
+              </label>
               <button onClick={toggleRec} title="Voice note" className={`w-9 h-9 shrink-0 flex items-center justify-center rounded-full transition-all active:scale-95 cursor-pointer ${rec ? 'bg-green-500/20 text-green-300 animate-pulse' : 'text-slate-400 hover:text-green-300 hover:bg-white/10'}`}><MicGlyph /></button>
               {!room && <button onClick={startCall} title="Voice call" className="w-9 h-9 shrink-0 flex items-center justify-center rounded-full text-slate-400 hover:text-green-300 hover:bg-white/10 active:scale-95 transition-all cursor-pointer"><PhoneGlyph /></button>}
               {room && <button onClick={rvToggle} title={rvOn ? 'Leave group voice' : 'Join group voice'} className={`w-9 h-9 shrink-0 flex items-center justify-center rounded-full active:scale-95 transition-all cursor-pointer ${rvOn ? 'bg-green-500/25 text-green-300 animate-pulse' : 'text-slate-400 hover:text-green-300 hover:bg-white/10'}`}><PhoneGlyph /></button>}
