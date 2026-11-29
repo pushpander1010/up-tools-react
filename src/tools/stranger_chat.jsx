@@ -219,14 +219,41 @@ export default function stranger_chat() {
       const vh = (vv && vv.height) || window.innerHeight || 700
       const wide = (window.innerWidth || 400) >= 640
       const keyboardUp = !!vv && vv.height < (window.innerHeight || vh) - 120
-      const floor = keyboardUp ? 260 : 420
-      return Math.max(floor, Math.min(vh - (wide ? 210 : 150), 720))
+      // Phones render the chat as a fixed full-screen panel, so it simply owns the
+      // visual viewport: the keyboard shrinks the panel, the page never scrolls.
+      if (!wide) return Math.max(260, Math.round(vh))
+      // With the keyboard up the visible area IS the budget: subtract only the
+      // chrome that stays on screen, so the transcript never collapses to a slit.
+      if (keyboardUp) return Math.max(280, Math.min(vh - 76, 720))
+      return Math.max(420, Math.min(vh - 210, 720))
     } catch { return 560 }
   }, [])
   const [chatH, setChatH] = useState(computeChatH)
+  const [isPhone, setIsPhone] = useState(() => { try { return window.innerWidth < 640 } catch { return true } })
+  const [vvTop, setVvTop] = useState(0)
   const chatBoxRef = useRef(null)
   useEffect(() => {
-    const apply = () => setChatH(computeChatH())
+    // Keep the focused composer field above the keyboard. Runs on every viewport
+    // change too, because the keyboard can finish animating AFTER focus fires
+    // (and vice-versa) — whichever order it happens, the field ends up visible.
+    const keepFieldVisible = () => {
+      try {
+        const a = document.activeElement
+        if (!a || (a.tagName !== 'INPUT' && a.tagName !== 'TEXTAREA')) return
+        const vv = window.visualViewport
+        const visTop = vv ? (vv.offsetTop || 0) : 0
+        const visBottom = visTop + (vv ? vv.height : window.innerHeight)
+        const r = a.getBoundingClientRect()
+        const overflow = r.bottom - (visBottom - 14)
+        if (overflow > 0) window.scrollBy({ top: overflow, behavior: 'auto' })
+        else if (r.top < visTop + 8) window.scrollBy({ top: r.top - visTop - 8, behavior: 'auto' })
+      } catch {}
+    }
+    const apply = () => {
+      try { setIsPhone((window.innerWidth || 400) < 640) } catch {}
+      try { setVvTop(window.visualViewport ? Math.round(window.visualViewport.offsetTop || 0) : 0) } catch {}
+      setChatH(computeChatH()); keepFieldVisible()
+    }
     apply()
     const vv = window.visualViewport
     try { vv && vv.addEventListener('resize', apply) } catch {}
@@ -237,13 +264,20 @@ export default function stranger_chat() {
     const onFocusIn = (e) => {
       const t = e.target
       if (!t || (t.tagName !== 'INPUT' && t.tagName !== 'TEXTAREA')) return
-      setTimeout(() => {
+      const settle = (delay) => setTimeout(() => {
         try {
           setChatH(computeChatH())
-          const el = chatBoxRef.current
-          if (el && el.scrollIntoView) el.scrollIntoView({ block: 'end', behavior: 'smooth' })
+          const vv = window.visualViewport
+          const visTop = vv ? (vv.offsetTop || 0) : 0
+          const visBottom = visTop + (vv ? vv.height : window.innerHeight)
+          // the field must finish fully ABOVE the keyboard, not at the page bottom
+          const r = t.getBoundingClientRect()
+          const overflow = r.bottom - (visBottom - 16)
+          if (overflow > 0) window.scrollBy({ top: overflow, behavior: 'smooth' })
         } catch {}
-      }, 280)
+      }, delay)
+      settle(320)
+      settle(600) // keyboard animation on Android settles later than 300ms
     }
     document.addEventListener('focusin', onFocusIn)
     return () => {
@@ -1279,6 +1313,42 @@ export default function stranger_chat() {
     else { setStatus('Ready — press Start to meet a stranger. 💕'); setStage('gate') }
   }, [closeCall, rvLeave, hidePeerAct, retryNow])
 
+  // Retry: rebuild the socket without losing the room/chat intent. If the
+  // socket is alive we still re-join, which clears a stuck "waiting" state.
+  const doRetry = useCallback(() => {
+    if (!intentRef.current) { setStage('gate'); return }
+    relaxRef.current = true
+    pairsLocalRef.current = false
+    if (relaxTimerRef.current) { clearTimeout(relaxTimerRef.current); relaxTimerRef.current = null }
+    setNotice('Retrying the connection…')
+    const ws = wsRef.current
+    if (ws && ws.readyState === 1) {
+      // live socket: re-queue instead of tearing it down
+      try { ws.send(JSON.stringify({ t: 'next' })) } catch {}
+      setMsgs([])
+      setUnread(0); setShowJump(false)
+      setStage('matching')
+      setStatus('Retrying — looking for a stranger… 💕')
+      return
+    }
+    retryCountRef.current = 0
+    if (attemptRef.current) attemptRef.current()
+    setStatus('Retrying the connection… 💕')
+  }, [])
+
+  // Stop: leave cleanly (tell the server), close the call, back to the gate.
+  const doStop = useCallback(() => {
+    try { closeCall() } catch {}
+    try { rvLeave(true) } catch {}
+    const ws = wsRef.current
+    if (ws && ws.readyState === 1) { try { ws.send(JSON.stringify({ t: 'leave' })) } catch {} }
+    relaxRef.current = false
+    pairsLocalRef.current = false
+    if (relaxTimerRef.current) { clearTimeout(relaxTimerRef.current); relaxTimerRef.current = null }
+    setNotice('')
+    endSession('Chat stopped. Press Start to meet someone new. 💕')
+  }, [closeCall, rvLeave, endSession])
+
   const doEnd = useCallback(() => {
     endSession('Ready — press Start to meet a stranger. 💕')
   }, [endSession])
@@ -1481,9 +1551,13 @@ export default function stranger_chat() {
         )}
 
         {stage === 'chat' && (
-          <div ref={chatBoxRef} className="relative border border-white/10 rounded-3xl overflow-hidden flex flex-col" style={{ background: '#0b141a', height: chatH, maxHeight: '100%' }}>
+          <div ref={chatBoxRef}
+            className={isPhone
+              ? 'overflow-hidden flex flex-col fixed inset-x-0 top-0 z-[60]'
+              : 'relative border border-white/10 rounded-3xl overflow-hidden flex flex-col'}
+            style={{ background: '#0b141a', height: chatH, maxHeight: isPhone ? '100dvh' : '100%', scrollMarginBottom: '20px', ...(isPhone ? { top: vvTop } : {}) }}>
             {/* header — fixed height with a live connection pill */}
-            <div className="h-14 px-3 flex items-center gap-2 shrink-0" style={{ background: '#1f2c34' }}>
+            <div className="h-14 px-3 flex items-center gap-2 shrink-0 relative z-[2]" style={{ background: '#1f2c34' }}>
               <div className="relative shrink-0">
                 <div className="w-9 h-9 rounded-full flex items-center justify-center text-base text-white font-bold" style={{ background: connected ? '#00a884' : '#64748b' }}>{room ? 'R' : 'S'}</div>
                 <span className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full border-2 border-black" style={{ background: connected ? '#22c55e' : conn === 'offline' ? '#ef4444' : '#f59e0b' }} />
@@ -1494,10 +1568,15 @@ export default function stranger_chat() {
                   {connected ? (room ? `${(room.members || []).length}/8 online` : 'online · 🔒 end-to-end encrypted') : 'reconnecting…'}
                 </div>
               </div>
-              <div className="ml-auto flex items-center gap-1 shrink-0">
-                {!room && <button onClick={doNext} title="Next stranger" className="h-8 px-2.5 rounded-lg text-xs font-bold text-slate-200 hover:bg-white/10 active:scale-95 transition-all">Next</button>}
-                {!room && <button onClick={doReport} title="Report" className="h-8 px-2 rounded-lg text-xs font-semibold text-slate-400 hover:text-red-300 hover:bg-white/10 active:scale-95 transition-all">Report</button>}
-                <button onClick={doEnd} title="End chat" className="h-8 px-2 rounded-lg text-xs font-semibold text-slate-400 hover:text-white hover:bg-white/10 active:scale-95 transition-all">End</button>
+              <div className="ml-auto flex items-center gap-0.5 sm:gap-1 shrink-0">
+                <button onClick={doRetry} title="Retry the connection" aria-label="Retry"
+                  className="h-8 px-2 rounded-lg text-[11px] sm:text-xs font-bold text-amber-300/90 hover:text-amber-200 hover:bg-white/10 active:scale-95 transition-all">Retry</button>
+                {!room && <button onClick={doNext} title="Next stranger" aria-label="Next stranger"
+                  className="h-8 px-2 rounded-lg text-[11px] sm:text-xs font-bold text-slate-100 hover:bg-white/10 active:scale-95 transition-all">Next</button>}
+                {!room && <button onClick={doReport} title="Report and block" aria-label="Report"
+                  className="h-8 px-1.5 rounded-lg text-[11px] sm:text-xs font-semibold text-slate-400 hover:text-red-300 hover:bg-white/10 active:scale-95 transition-all">Report</button>}
+                <button onClick={doStop} title="Stop chat" aria-label="Stop chat"
+                  className="h-8 px-2 rounded-lg text-[11px] sm:text-xs font-bold text-rose-300 hover:text-rose-200 hover:bg-rose-500/15 active:scale-95 transition-all">Stop</button>
               </div>
             </div>
             {/* room link — one stable row, never nudges the transcript */}
@@ -1587,24 +1666,39 @@ export default function stranger_chat() {
                   </div>
                 </div>
               )}
-              <div className="flex items-center gap-1.5 px-2.5 py-2" style={{ background: '#1f2c34' }}>
-              <button onClick={() => setShowPics(v => !v)} title="Stickers" className={`w-9 h-9 shrink-0 flex items-center justify-center rounded-full transition-all active:scale-95 cursor-pointer ${showPics ? 'text-green-300 bg-white/10' : 'text-slate-400 hover:text-green-300 hover:bg-white/10'}`}><SmileGlyph /></button>
-              <label className="w-9 h-9 shrink-0 flex items-center justify-center rounded-full text-slate-400 hover:text-green-300 hover:bg-white/10 active:scale-95 transition-all cursor-pointer relative overflow-hidden" title="Send image from gallery">
-                <ImgGlyph />
-                <input type="file" accept="image/*" onChange={e => { sendImage(e.target.files?.[0]); e.target.value = '' }}
-                  className="absolute inset-0 w-full h-full opacity-0 cursor-pointer" style={{ fontSize: 0 }} />
-              </label>
-              <label className="w-9 h-9 shrink-0 flex items-center justify-center rounded-full text-slate-400 hover:text-green-300 hover:bg-white/10 active:scale-95 transition-all cursor-pointer relative overflow-hidden" title="Take a photo">
-                <CamGlyph />
-                <input type="file" accept="image/*" capture="environment" onChange={e => { sendImage(e.target.files?.[0]); e.target.value = '' }}
-                  className="absolute inset-0 w-full h-full opacity-0 cursor-pointer" style={{ fontSize: 0 }} />
-              </label>
-              <button onClick={toggleRec} title="Voice note" className={`w-9 h-9 shrink-0 flex items-center justify-center rounded-full transition-all active:scale-95 cursor-pointer ${rec ? 'bg-green-500/20 text-green-300 animate-pulse' : 'text-slate-400 hover:text-green-300 hover:bg-white/10'}`}><MicGlyph /></button>
-              {!room && <button onClick={startCall} title="Voice call" className="w-9 h-9 shrink-0 flex items-center justify-center rounded-full text-slate-400 hover:text-green-300 hover:bg-white/10 active:scale-95 transition-all cursor-pointer"><PhoneGlyph /></button>}
-              {room && <button onClick={rvToggle} title={rvOn ? 'Leave group voice' : 'Join group voice'} className={`w-9 h-9 shrink-0 flex items-center justify-center rounded-full active:scale-95 transition-all cursor-pointer ${rvOn ? 'bg-green-500/25 text-green-300 animate-pulse' : 'text-slate-400 hover:text-green-300 hover:bg-white/10'}`}><PhoneGlyph /></button>}
-              <input value={draft} onChange={e => onDraftChange(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') sendText() }} disabled={!connected}
-                placeholder={connected ? 'Message' : 'Reconnecting…'} className="flex-1 min-w-0 rounded-full px-4 py-2.5 text-base sm:text-sm text-white outline-none placeholder:text-slate-500 focus:border-green-500/50 transition-all disabled:opacity-60" style={{ background: '#2a3942', border: '1px solid rgba(255,255,255,0.06)' }} />
-              <button onClick={sendText} title="Send" disabled={!connected} className="w-9 h-9 shrink-0 rounded-full flex items-center justify-center text-white shadow-md hover:scale-105 active:scale-95 transition-transform text-base disabled:opacity-50">➤</button>
+              {/* Phone layout: message box owns the full first row (six icons used to
+                  squeeze it to ~130px on a 360px screen), tools sit on the row below.
+                  Desktop (sm+) keeps the single familiar WhatsApp-style row. */}
+              <div className="flex flex-wrap items-center gap-1.5 px-2.5 py-2 shrink-0" style={{ background: '#1f2c34' }}>
+                <div className="order-1 flex items-center gap-1.5 w-full sm:order-none sm:w-auto sm:flex-1">
+                  <input value={draft} onChange={e => onDraftChange(e.target.value)}
+                    onKeyDown={e => { if (e.key === 'Enter') sendText() }}
+                    onFocus={() => { try { setTimeout(() => chatBoxRef.current && chatBoxRef.current.scrollIntoView({ block: 'end', behavior: 'smooth' }), 280) } catch {} }}
+                    disabled={!connected}
+                    enterKeyHint="send" autoComplete="off" autoCorrect="on" spellCheck="false"
+                    placeholder={connected ? 'Type a message…' : 'Reconnecting…'}
+                    className="flex-1 min-w-0 w-full rounded-2xl px-4 py-3 text-[16px] leading-6 text-white outline-none placeholder:text-slate-400 focus:ring-1 focus:ring-green-500/40 transition-all disabled:opacity-60"
+                    style={{ background: '#2a3942', border: '1px solid rgba(255,255,255,0.10)', minHeight: '48px' }} />
+                  <button onClick={sendText} title="Send" aria-label="Send message" disabled={!connected}
+                    className="w-12 h-12 shrink-0 rounded-full flex items-center justify-center text-white shadow-md hover:scale-105 active:scale-95 transition-transform text-lg disabled:opacity-50"
+                    style={{ background: '#00a884' }}>➤</button>
+                </div>
+                <div className="order-2 sm:order-none flex items-center gap-1 sm:gap-1.5 w-full sm:w-auto sm:ml-1 justify-start sm:justify-normal">
+                  <button onClick={() => setShowPics(v => !v)} title="Stickers" aria-label="Stickers" className={`w-10 h-10 sm:w-9 sm:h-9 shrink-0 flex items-center justify-center rounded-full transition-all active:scale-95 cursor-pointer ${showPics ? 'text-green-300 bg-white/10' : 'text-slate-400 hover:text-green-300 hover:bg-white/10'}`}><SmileGlyph /></button>
+                  <label className="w-10 h-10 sm:w-9 sm:h-9 shrink-0 flex items-center justify-center rounded-full text-slate-400 hover:text-green-300 hover:bg-white/10 active:scale-95 transition-all cursor-pointer relative overflow-hidden" title="Send image from gallery">
+                    <ImgGlyph />
+                    <input type="file" accept="image/*" onChange={e => { sendImage(e.target.files?.[0]); e.target.value = '' }}
+                      className="absolute inset-0 w-full h-full opacity-0 cursor-pointer" style={{ fontSize: 0 }} />
+                  </label>
+                  <label className="w-10 h-10 sm:w-9 sm:h-9 shrink-0 flex items-center justify-center rounded-full text-slate-400 hover:text-green-300 hover:bg-white/10 active:scale-95 transition-all cursor-pointer relative overflow-hidden" title="Take a photo">
+                    <CamGlyph />
+                    <input type="file" accept="image/*" capture="environment" onChange={e => { sendImage(e.target.files?.[0]); e.target.value = '' }}
+                      className="absolute inset-0 w-full h-full opacity-0 cursor-pointer" style={{ fontSize: 0 }} />
+                  </label>
+                  <button onClick={toggleRec} title="Voice note" aria-label="Voice note" className={`w-10 h-10 sm:w-9 sm:h-9 shrink-0 flex items-center justify-center rounded-full transition-all active:scale-95 cursor-pointer ${rec ? 'bg-green-500/20 text-green-300 animate-pulse' : 'text-slate-400 hover:text-green-300 hover:bg-white/10'}`}><MicGlyph /></button>
+                  {!room && <button onClick={startCall} title="Voice call" aria-label="Voice call" className="w-10 h-10 sm:w-9 sm:h-9 shrink-0 flex items-center justify-center rounded-full text-slate-400 hover:text-green-300 hover:bg-white/10 active:scale-95 transition-all cursor-pointer"><PhoneGlyph /></button>}
+                  {room && <button onClick={rvToggle} title={rvOn ? 'Leave group voice' : 'Join group voice'} aria-label="Group voice" className={`w-10 h-10 sm:w-9 sm:h-9 shrink-0 flex items-center justify-center rounded-full active:scale-95 transition-all cursor-pointer ${rvOn ? 'bg-green-500/25 text-green-300 animate-pulse' : 'text-slate-400 hover:text-green-300 hover:bg-white/10'}`}><PhoneGlyph /></button>}
+                </div>
               </div>
             </div>
           </div>
