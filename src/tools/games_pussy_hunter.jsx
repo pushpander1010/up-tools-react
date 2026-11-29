@@ -888,7 +888,7 @@ export default function games_pussy_hunter() {
       ]}
       howItWorks={[
         'Create a game, choose whether you hide a pussy 🐱 or a dick 🍌, and copy the invite link.',
-        'Hide all three pieces (1, 2 and 3 cells) in your 7×7 hair field — tap to place, rotate, or roll the dice.',
+        'Hide all three pieces (1, 2 and 3 cells) in your 7×7 hair field — tap to place, press Rotate (or R) to flip them, or roll the dice.',
         'When both players are ready the hunt begins: tap cells in their hair. A hit keeps your turn, a miss hands it over.',
         'Destroy all three of theirs to win — and enjoy the commentary every time something gets found.',
       ]}
