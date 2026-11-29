@@ -1,5 +1,6 @@
 import { useState, useCallback, useEffect, useRef } from 'react'
 import ToolLayout from '../components/ToolLayout'
+import { PussyArt, DickArt, Splat, Burst, PH_CSS } from '../components/PhArt'
 
 /* ════════════════════════════════════════════════════════════════
    PUSSY HUNTER — 18+ two-player "battleship" with a filthy twist.
@@ -168,12 +169,60 @@ function tone(freq, dur, type = 'sine', vol = 0.05) {
     o.start(); o.stop(actx.currentTime + dur)
   } catch {}
 }
+/* wet noise burst — the "splash" that makes a hit feel messy */
+function splash(vol = 0.09, dur = 0.4) {
+  try {
+    if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)()
+    if (actx.state === 'suspended') actx.resume()
+    const n = Math.floor(actx.sampleRate * dur)
+    const buf = actx.createBuffer(1, n, actx.sampleRate)
+    const d = buf.getChannelData(0)
+    for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 2.4)
+    const src = actx.createBufferSource()
+    src.buffer = buf
+    const lp = actx.createBiquadFilter()
+    lp.type = 'lowpass'
+    lp.frequency.setValueAtTime(2600, actx.currentTime)
+    lp.frequency.exponentialRampToValueAtTime(420, actx.currentTime + dur)
+    const g = actx.createGain()
+    g.gain.value = vol
+    src.connect(lp); lp.connect(g); g.connect(actx.destination)
+    src.start()
+  } catch {}
+}
+/* short breathy moan-ish sweep (synth, nothing sampled) */
+function moan(base = 320) {
+  try {
+    if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)()
+    if (actx.state === 'suspended') actx.resume()
+    const o = actx.createOscillator()
+    const lfo = actx.createOscillator()
+    const lfoGain = actx.createGain()
+    const g = actx.createGain()
+    o.type = 'sawtooth'
+    o.frequency.setValueAtTime(base, actx.currentTime)
+    o.frequency.exponentialRampToValueAtTime(base * 0.55, actx.currentTime + 0.55)
+    o.frequency.exponentialRampToValueAtTime(base * 0.8, actx.currentTime + 0.9)
+    lfo.frequency.value = 5.5
+    lfoGain.gain.value = 14
+    lfo.connect(lfoGain); lfoGain.connect(o.frequency)
+    g.gain.setValueAtTime(0.0001, actx.currentTime)
+    g.gain.exponentialRampToValueAtTime(0.05, actx.currentTime + 0.12)
+    g.gain.exponentialRampToValueAtTime(0.0001, actx.currentTime + 0.95)
+    const lp = actx.createBiquadFilter()
+    lp.type = 'lowpass'
+    lp.frequency.value = 900
+    o.connect(lp); lp.connect(g); g.connect(actx.destination)
+    o.start(); lfo.start(); o.stop(actx.currentTime + 1); lfo.stop(actx.currentTime + 1)
+  } catch {}
+}
+
 const sfx = {
   miss: () => tone(190, 0.12, 'sine', 0.035),
-  hit: () => { tone(620, 0.14, 'square', 0.05); setTimeout(() => tone(430, 0.18, 'square', 0.045), 90) },
-  dead: () => { [340, 420, 520].forEach((f, i) => setTimeout(() => tone(f, 0.12, 'sawtooth', 0.05), i * 80)) },
-  win: () => [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => tone(f, 0.22, 'sine', 0.07), i * 110)),
-  lose: () => { tone(220, 0.4, 'sawtooth', 0.06); setTimeout(() => tone(150, 0.5, 'sawtooth', 0.05), 260) },
+  hit: () => { splash(0.05, 0.22); tone(520, 0.1, 'square', 0.04) },
+  dead: () => { setTimeout(() => moan(360), 60); splash(0.11, 0.55) },
+  win: () => { setTimeout(() => moan(420), 80); [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => tone(f, 0.22, 'sine', 0.06), 140 + i * 110)) },
+  lose: () => { moan(210); setTimeout(() => tone(150, 0.5, 'sawtooth', 0.04), 260) },
 }
 
 /* fresh game store */
@@ -198,6 +247,11 @@ const freshState = () => ({
   result: null,
   flash: null,
   log: [],
+  fx: null, // { cell, n, tone } one-shot splash on the target grid
+  shake: 0, // bump to replay the board shake animation
+  announce: null, // { text, kind, n } big centred reveal
+  deadPieces: [], // [{ cells, id }] opponent pieces we have fully found
+  lastShot: null,
 })
 
 export default function games_pussy_hunter() {
@@ -219,6 +273,7 @@ export default function games_pussy_hunter() {
   const attemptsRef = useRef(0)
   const intentRef = useRef(null) // {mode:'create'|'join', code}
   const flashTimer = useRef(null)
+  const announceTimer = useRef(null)
   const pidRef = useRef('')
   if (!pidRef.current) {
     try {
@@ -235,6 +290,14 @@ export default function games_pussy_hunter() {
     commit()
     if (flashTimer.current) clearTimeout(flashTimer.current)
     flashTimer.current = setTimeout(() => { S.current.flash = null; commit() }, ms)
+  }, [commit])
+
+  const announce = useCallback((text, kind = 'dead') => {
+    S.current.announce = { text, kind, n: Date.now() }
+    S.current.shake = (S.current.shake || 0) + 1
+    commit()
+    if (announceTimer.current) clearTimeout(announceTimer.current)
+    announceTimer.current = setTimeout(() => { S.current.announce = null; commit() }, 2600)
   }, [commit])
 
   const logLine = useCallback((text) => {
@@ -341,13 +404,21 @@ export default function games_pussy_hunter() {
       if (dead) cells = piece.cells
     }
     sendData({ k: 'res', c, hit, pid, dead, cells })
+    s.lastShot = c
     if (dead) {
       s.myDown += 1
+      s.fx = { cell: c, n: Date.now(), tone: 'cum', side: 'mine' }
       sfx.dead()
-      flash(pick(DEFENDER_LINES[s.role] || DEFENDER_LINES.pussy), 'bad')
+      announce(pick(DEFENDER_LINES[s.role] || DEFENDER_LINES.pussy), 'bad')
       logLine('💀 They destroyed one of yours.')
-      if (s.myDown >= PIECES.length) { s.phase = 'over'; s.result = 'lose'; sfx.lose() }
+      if (s.myDown >= PIECES.length) {
+        s.phase = 'over'
+        s.result = 'lose'
+        sfx.lose()
+        setTimeout(() => announce(LOSE_LINE, 'lose'), 900)
+      }
     } else if (hit) {
+      s.fx = { cell: c, n: Date.now(), tone: 'wet', side: 'mine' }
       sfx.hit()
       flash(pick(HUNT_LINES), 'warn', 2600)
     } else {
@@ -355,30 +426,41 @@ export default function games_pussy_hunter() {
       sfx.miss()
     }
     commit()
-  }, [commit, flash, logLine, sendData])
+  }, [announce, commit, flash, logLine, sendData])
 
   const onRes = useCallback((d) => {
     const s = S.current
     s.pending = null
     if (typeof d.c !== 'number') return
     s.theirs[d.c] = d.hit ? 'hit' : 'miss'
-    if (d.dead && Array.isArray(d.cells)) d.cells.forEach((x) => { s.theirs[x] = 'dead' })
+    s.lastShot = d.c
+    if (d.dead && Array.isArray(d.cells)) {
+      d.cells.forEach((x) => { s.theirs[x] = 'dead' })
+      s.deadPieces = [...(s.deadPieces || []), { id: d.pid, cells: d.cells }]
+    }
     if (d.dead) {
       s.theirDown += 1
+      s.fx = { cell: d.c, n: Date.now(), tone: 'cum', side: 'theirs' }
       sfx.dead()
-      flash(pick(FINDER_LINES[s.role] || FINDER_LINES.pussy), 'good')
+      announce(pick(FINDER_LINES[s.role] || FINDER_LINES.pussy), 'good')
       logLine('💥 You destroyed one of theirs.')
-      if (s.theirDown >= PIECES.length) { s.phase = 'over'; s.result = 'win'; sfx.win() }
+      if (s.theirDown >= PIECES.length) {
+        s.phase = 'over'
+        s.result = 'win'
+        sfx.win()
+        setTimeout(() => announce(WIN_LINE, 'win'), 900)
+      }
     } else if (d.hit) {
+      s.fx = { cell: d.c, n: Date.now(), tone: 'wet', side: 'theirs' }
       sfx.hit()
-      flash('🎯 Hit! Shoot again.', 'good', 2600)
+      flash('🎯 Hit! Shove it in again.', 'good', 2600)
     } else {
       sfx.miss()
       s.turn = 'them'
       logLine('🫧 You hit nothing but hair.')
     }
     commit()
-  }, [commit, flash, logLine])
+  }, [announce, commit, flash, logLine])
 
   const openSocket = useCallback(() => {
     const intent = intentRef.current
@@ -608,6 +690,29 @@ export default function games_pussy_hunter() {
     commit()
   }, [commit])
 
+  /* flip a piece already on the board (tap it, or press R before placing) */
+  const rotatePiece = useCallback((id) => {
+    const s = S.current
+    if (s.phase !== 'place' || s.myReady) return
+    const piece = s.placed.find((p) => p.id === id)
+    if (!piece) return
+    const sorted = [...piece.cells].sort((a, b) => a - b)
+    const size = sorted.length
+    if (size === 1) { flash('A 1-cell piece has nothing to rotate. 😉', 'warn', 2200); return }
+    const horiz = sorted[1] === sorted[0] + 1
+    const start = sorted[0]
+    const cells = cellsFor(start, size, !horiz)
+    if (!cells || cells.some((x) => s.mine[x] != null && s.mine[x] !== id)) {
+      flash('No room to rotate that one — drag it somewhere roomier.', 'warn', 2600)
+      return
+    }
+    piece.cells.forEach((x) => { s.mine[x] = null })
+    cells.forEach((x) => { s.mine[x] = id })
+    piece.cells = cells
+    sfx.miss()
+    commit()
+  }, [commit, flash])
+
   const randomPlace = useCallback(() => {
     const s = S.current
     if (s.myReady) return
@@ -616,6 +721,16 @@ export default function games_pussy_hunter() {
     s.placed = r.placed
     commit()
   }, [commit])
+
+  /* R = rotate the next piece while you are hiding */
+  useEffect(() => {
+    const onKey = (e) => {
+      if (S.current.phase !== 'place' || S.current.myReady) return
+      if (e.key === 'r' || e.key === 'R') { setHoriz((h) => !h); e.preventDefault() }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
 
   const readyUp = useCallback(() => {
     const s = S.current
@@ -680,42 +795,73 @@ export default function games_pussy_hunter() {
   const live = s.conn === 'online'
 
   const Cell = ({ cell, mode }) => {
-    const v = mode === 'mine' ? null : s.theirs[cell]
-    const probed = s.myProbed[cell]
+    const v = mode === 'mine' ? s.myProbed[cell] : s.theirs[cell]
     const own = s.mine[cell]
-    let face = ''
-    let bg = '#141b21'
-    let border = '1px solid rgba(255,255,255,0.06)'
-    let tint = '#334155'
-    if (mode === 'mine') {
-      if (probed === 'hit' && own != null) { face = myMeta.emoji; bg = 'rgba(16,185,129,0.20)'; border = '1px solid rgba(16,185,129,0.5)' }
-      else if (probed === 'hit') { face = '💥'; bg = 'rgba(244,63,94,0.18)'; border = '1px solid rgba(244,63,94,0.45)' }
-      else if (probed === 'miss') { face = '✕'; bg = '#0d1216'; tint = '#334155' }
-      else if (own != null) { face = myMeta.emoji; bg = myMeta.soft; border = '1px solid ' + myMeta.color + '55' }
-    } else {
-      if (v === 'hit') { face = '💥'; bg = 'rgba(244,63,94,0.22)'; border = '1px solid rgba(244,63,94,0.5)' }
-      else if (v === 'dead') { face = theirMeta.emoji; bg = 'rgba(148,163,184,0.16)'; border = '1px solid rgba(148,163,184,0.35)' }
-      else if (v === 'miss') { face = '✕'; bg = '#0d1216'; tint = '#334155' }
-      else if (s.pending === cell) { face = '…'; bg = 'rgba(0,168,132,0.18)'; border = '1px solid rgba(0,168,132,0.5)' }
-    }
-    const clickable = mode === 'theirs' && myTurn && v == null && s.pending == null
+    const hit = v === 'hit' || v === 'dead'
+    const miss = v === 'miss'
+    const pending = mode === 'theirs' && s.pending === cell
+    const canRotate = mode === 'mine' && s.phase === 'place' && !s.myReady && own != null
+    const canPlace = mode === 'mine' && s.phase === 'place' && !s.myReady
+    const clickable = mode === 'theirs' ? (myTurn && v == null && s.pending == null) : canPlace
+    const fxHere = s.fx && s.fx.cell === cell && s.fx.side === mode
     return (
       <button
         type="button"
-        onClick={() => { if (mode === 'mine') placeAt(cell); else if (clickable) shoot(cell) }}
-        disabled={mode === 'mine' ? (s.phase !== 'place' || s.myReady) : !clickable}
-        className={`aspect-square rounded-[6px] flex items-center justify-center text-[13px] leading-none transition-colors ${clickable ? 'cursor-pointer hover:brightness-125 active:scale-95' : ''}`}
-        style={{ background: bg, border, color: tint }}
+        onClick={() => {
+          if (mode === 'mine') { if (canRotate) rotatePiece(own); else placeAt(cell) }
+          else if (clickable) shoot(cell)
+        }}
+        disabled={!clickable}
+        className={`relative aspect-square rounded-[6px] overflow-hidden flex items-center justify-center transition-transform ${clickable ? 'cursor-pointer hover:brightness-125 active:scale-95' : ''}`}
+        style={{
+          background: miss ? '#0c1013' : hit ? 'rgba(244,63,94,0.10)' : 'linear-gradient(140deg,#1d1510 0%,#231a13 55%,#181110 100%)',
+          border: `${hit ? '1px' : '1px'} solid ${hit ? 'rgba(244,63,94,0.45)' : miss ? 'rgba(255,255,255,0.03)' : 'rgba(255,255,255,0.07)'}`,
+          boxShadow: hit ? 'inset 0 0 10px rgba(255,255,255,0.12)' : 'inset 0 1px 0 rgba(255,255,255,0.04)',
+        }}
         aria-label={(mode === 'mine' ? 'your cell ' : 'target cell ') + cell}
       >
-        {face}
+        {miss && <span className="text-[12px] text-slate-600 select-none">✕</span>}
+        {hit && <span className="absolute inset-0"><Splat tone={v === 'dead' ? 'cum' : 'wet'} /></span>}
+        {pending && <span className="w-2 h-2 rounded-full bg-emerald-300 animate-ping" />}
+        {fxHere && <Burst key={s.fx.n} />}
       </button>
     )
   }
 
+  /* one piece drawn across its real cells — rotated when it lies vertically */
+  const PieceArt = ({ cells, role, dim }) => {
+    const sorted = [...cells].sort((a, b) => a - b)
+    const size = sorted.length
+    const first = sorted[0]
+    const r = Math.floor(first / N)
+    const c = first % N
+    const horiz = size === 1 ? true : sorted[1] === sorted[0] + 1
+    return (
+      <div className="pointer-events-none" style={{
+        gridColumn: horiz ? `${c + 1} / span ${size}` : `${c + 1}`,
+        gridRow: horiz ? `${r + 1}` : `${r + 1} / span ${size}`,
+        zIndex: 6,
+        filter: dim ? 'grayscale(0.35) brightness(0.8)' : 'drop-shadow(0 2px 6px rgba(0,0,0,0.45))',
+      }}>
+        {role === 'pussy'
+          ? <PussyArt size={size} dim={dim} vertical={!horiz} />
+          : <DickArt size={size} dim={dim} vertical={!horiz} />}
+      </div>
+    )
+  }
+
   const Grid = ({ mode }) => (
-    <div className="grid grid-cols-7 gap-1">
-      {Array.from({ length: N * N }, (_, i) => <Cell key={i} cell={i} mode={mode} />)}
+    <div key={mode + ':' + (s.shake || 0)} className={mode === 'theirs' && s.shake ? 'ph-shake' : ''}>
+      <div className="relative">
+        <div className="grid grid-cols-7 gap-1">
+          {Array.from({ length: N * N }, (_, i) => <Cell key={i} cell={i} mode={mode} />)}
+        </div>
+        <div className="absolute inset-0 grid grid-cols-7 gap-1 pointer-events-none">
+          {mode === 'mine'
+            ? s.placed.map((p) => <PieceArt key={p.id} cells={p.cells} role={myRole} />)
+            : (s.deadPieces || []).map((p, i) => <PieceArt key={'d' + i} cells={p.cells} role={other(myRole)} dim />)}
+        </div>
+      </div>
     </div>
   )
 
@@ -765,7 +911,37 @@ export default function games_pussy_hunter() {
         ],
       }}
     >
+      <style>{PH_CSS}</style>
       <div className="max-w-3xl mx-auto space-y-4">
+        {/* big centred reveal — this is what both players see when a piece is destroyed */}
+        {s.announce && (
+          <div className="fixed inset-0 z-[70] flex items-center justify-center px-6 pointer-events-none">
+            <div
+              className="ph-announce w-full max-w-sm rounded-[28px] border-2 px-6 py-7 text-center"
+              style={{
+                background: s.announce.kind === 'good' ? 'linear-gradient(160deg,#059669,#065f46)'
+                  : s.announce.kind === 'win' ? 'linear-gradient(160deg,#10b981,#047857)'
+                  : s.announce.kind === 'lose' ? 'linear-gradient(160deg,#6d28d9,#4c1d95)'
+                  : 'linear-gradient(160deg,#e11d48,#831843)',
+                borderColor: 'rgba(255,255,255,0.35)',
+                boxShadow: '0 30px 70px rgba(0,0,0,0.55), inset 0 1px 0 rgba(255,255,255,0.25)',
+              }}
+            >
+              <div className="mx-auto mb-2 w-16 h-16 rounded-full flex items-center justify-center" style={{ background: 'rgba(0,0,0,0.22)' }}>
+                <span className="w-11 h-7">
+                  {s.announce.kind === 'good' || s.announce.kind === 'win'
+                    ? (myRole === 'pussy' ? <DickArt size={1} /> : <PussyArt size={1} />)
+                    : (myRole === 'pussy' ? <PussyArt size={1} /> : <DickArt size={1} />)}
+                </span>
+              </div>
+              <p className="text-white text-[19px] leading-snug font-black m-0">{s.announce.text}</p>
+              <p className="text-white/70 text-[11px] font-bold m-0 mt-2 tracking-wide">
+                {s.announce.kind === 'good' ? 'ONE OF THEIRS DESTROYED' : s.announce.kind === 'win' ? 'YOU WON' : s.announce.kind === 'lose' ? 'GAME OVER' : 'ONE OF YOURS DESTROYED'}
+              </p>
+            </div>
+          </div>
+        )}
+
         {/* hero */}
         <div className="rounded-3xl overflow-hidden" style={{ background: '#1a1020' }}>
           <div className="px-5 py-6 sm:px-7">
@@ -819,9 +995,13 @@ export default function games_pussy_hunter() {
               <div className="grid grid-cols-2 gap-2">
                 {['pussy', 'dick'].map((r) => (
                   <button key={r} onClick={() => setWantRole(r)}
-                    className={`py-3 rounded-2xl border-2 text-sm font-black transition-all cursor-pointer flex items-center justify-center gap-2 ${wantRole === r ? 'text-white border-transparent' : 'text-slate-300 border-white/10 bg-white/[0.03] hover:border-white/25'}`}
+                    className={`py-3 rounded-2xl border-2 text-sm font-black transition-all cursor-pointer flex flex-col items-center justify-center gap-1.5 ${wantRole === r ? 'text-white border-transparent' : 'text-slate-300 border-white/10 bg-white/[0.03] hover:border-white/25'}`}
                     style={wantRole === r ? { background: ROLE[r].color } : undefined}>
-                    <span className="text-lg">{ROLE[r].emoji}</span>{ROLE[r].name}
+                    <span className="w-16 h-10 block">
+                      {r === 'pussy' ? <PussyArt size={2} /> : <DickArt size={2} />}
+                    </span>
+                    <span>{ROLE[r].name}</span>
+                    <span className={`text-[10px] font-bold ${wantRole === r ? 'text-white/80' : 'text-slate-500'}`}>{r === 'pussy' ? 'they hunt it 🍌 → 🐱' : 'they hunt it 🐱 → 🍌'}</span>
                   </button>
                 ))}
               </div>
@@ -907,25 +1087,42 @@ export default function games_pussy_hunter() {
 
             {/* placement controls */}
             {s.phase === 'place' && !s.myReady && (
-              <div className="space-y-2">
+              <div className="space-y-2.5">
                 <div className="flex items-center gap-2 flex-wrap">
-                  <span className="text-[11px] font-bold text-slate-400">Next:</span>
+                  <span className="text-[11px] font-bold text-slate-400">Your three:</span>
                   {PIECES.map((p) => {
                     const done = s.placed.some((pl) => pl.id === p.id)
+                    const active = nextPiece?.id === p.id
                     return (
-                      <span key={p.id} className={`text-[11px] font-black px-2.5 py-1 rounded-full border ${done ? 'text-emerald-300 border-emerald-500/40 bg-emerald-500/10' : nextPiece?.id === p.id ? 'text-white border-transparent' : 'text-slate-400 border-white/10'}`}
-                        style={nextPiece?.id === p.id ? { background: myMeta.color } : undefined}>
+                      <span key={p.id}
+                        className={`flex items-center gap-1.5 text-[11px] font-black pl-1 pr-2.5 py-1 rounded-full border ${done ? 'text-emerald-300 border-emerald-500/40 bg-emerald-500/10' : active ? 'text-white border-transparent' : 'text-slate-400 border-white/10'}`}
+                        style={active ? { background: myMeta.color } : undefined}>
+                        <span className="w-6 h-4 shrink-0" style={{ filter: done ? 'none' : 'none' }}>
+                          {myRole === 'pussy' ? <PussyArt size={1} /> : <DickArt size={1} />}
+                        </span>
                         {done ? '✓ ' : ''}{p.label} · {SIZE_LABEL[p.size]}
                       </span>
                     )
                   })}
                 </div>
-                <div className="flex gap-2 flex-wrap">
-                  <button onClick={() => setHoriz((h) => !h)} className="text-xs font-bold px-3.5 py-2 rounded-xl bg-white/[0.06] border border-white/10 text-slate-200 cursor-pointer">{horiz ? '↔ Horizontal' : '↕ Vertical'}</button>
-                  <button onClick={undoPlace} disabled={!s.placed.length} className="text-xs font-bold px-3.5 py-2 rounded-xl bg-white/[0.06] border border-white/10 text-slate-200 disabled:opacity-40 cursor-pointer">Undo</button>
-                  <button onClick={randomPlace} className="text-xs font-bold px-3.5 py-2 rounded-xl bg-white/[0.06] border border-white/10 text-slate-200 cursor-pointer">🎲 Random</button>
-                  <button onClick={readyUp} disabled={s.placed.length !== PIECES.length} className="text-xs font-black px-4 py-2 rounded-xl text-white ml-auto disabled:opacity-40 cursor-pointer" style={{ background: '#00a884' }}>I&apos;m ready</button>
+
+                {/* rotation — big, obvious and also available by tapping a placed piece or pressing R */}
+                <div className="flex items-center gap-2 flex-wrap">
+                  <button onClick={() => setHoriz((h) => !h)}
+                    className="flex items-center gap-2 text-sm font-black px-4 py-2.5 rounded-xl text-white cursor-pointer transition-transform active:scale-95"
+                    style={{ background: myMeta.color }}>
+                    <span className="text-base leading-none">⟳</span>
+                    Rotate
+                    <span className="text-[11px] font-bold opacity-90">{horiz ? 'lying down ↔' : 'standing up ↕'}</span>
+                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-black/25">R</span>
+                  </button>
+                  <button onClick={undoPlace} disabled={!s.placed.length} className="text-xs font-bold px-3.5 py-2.5 rounded-xl bg-white/[0.06] border border-white/10 text-slate-200 disabled:opacity-40 cursor-pointer">Undo</button>
+                  <button onClick={randomPlace} className="text-xs font-bold px-3.5 py-2.5 rounded-xl bg-white/[0.06] border border-white/10 text-slate-200 cursor-pointer">🎲 Random</button>
+                  <button onClick={readyUp} disabled={s.placed.length !== PIECES.length} className="text-xs font-black px-4 py-2.5 rounded-xl text-white ml-auto disabled:opacity-40 cursor-pointer" style={{ background: '#00a884' }}>I&apos;m ready</button>
                 </div>
+                <p className="text-[11px] text-slate-500 m-0">
+                  Tap an empty cell to hide the next one · tap a hidden one to flip it · {horiz ? 'lying down' : 'standing up'} right now
+                </p>
               </div>
             )}
 
