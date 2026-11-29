@@ -36,6 +36,7 @@ export const GAMES = [
   { slug: 'super-sudoku', title: 'Super Sudoku', icon: '🔢', desc: 'Classic Sudoku with multiple difficulties, notes mode, and timer.', cat: 'Puzzle', color: '#6366f1' },
   { slug: 'bubble-shooter', title: 'Bubble Shooter', icon: '🫧', desc: 'Match and pop colored bubbles in this addictive arcade classic.', cat: 'Arcade', color: '#06b6d4' },
   { slug: 'battleship', title: 'Battleship', icon: '🚢', desc: 'Place your fleet and sink the enemy ships before time runs out.', cat: 'Board', color: '#f59e0b' },
+  { slug: 'pussy-hunter', title: 'Pussy Hunter (18+)', icon: '🐱', desc: 'Adults only, two players: hide your pussy or dick in the hair and hunt each other. Share a link to play.', cat: 'Adult', color: '#f43f5e' },
   { slug: 'frogger', title: 'Frogger', icon: '🐸', desc: 'Guide your frog across roads and rivers to reach safety.', cat: 'Arcade', color: '#22c55e' },
   { slug: 'doodle-jump', title: 'Doodle Jump', icon: '📔', desc: 'Bounce upward on platforms and reach new heights.', cat: 'Arcade', color: '#a855f7' },
   { slug: 'chess', title: 'Chess', icon: '♟️', desc: 'Play chess against the AI. Full rules with check, castling, and promotion.', cat: 'Board', color: '#fbbf24' },
@@ -56,7 +57,7 @@ export const GAMES = [
 ]
 
 const CATEGORIES = ['All', ...new Set(GAMES.map(g => g.cat))]
-const CAT_ICON = { All: '🎮', Arcade: '🕹️', Puzzle: '🧩', Board: '♟️', Word: '🔤', Trivia: '🧠', Memory: '🃏', Quick: '⚡', Quiz: '💘', Casual: '🎲', Card: '🂡', Typing: '⌨️', Strategy: '🏰' }
+const CAT_ICON = { All: '🎮', Arcade: '🕹️', Puzzle: '🧩', Board: '♟️', Word: '🔤', Trivia: '🧠', Memory: '🃏', Quick: '⚡', Quiz: '💘', Casual: '🎲', Card: '🂡', Typing: '⌨️', Strategy: '🏰', Adult: '🔞' }
 const FEATURED_SLUGS = ['snake', 'tetris', '2048', 'flappy-bird', 'wordle', 'minesweeper']
 
 export default function GamesPage() {

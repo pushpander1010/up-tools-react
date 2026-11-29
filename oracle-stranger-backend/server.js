@@ -91,6 +91,37 @@ function leaveRoom(ws, notify = true) {
 function send(ws, obj) {
   if (ws.readyState === 1) ws.send(JSON.stringify(obj))
 }
+
+// ---- party games (2 players, e.g. /games/pussy-hunter/): create/join + relay ----
+// Same rules as rooms: nothing is stored on disk, sockets live in memory only and
+// the server never inspects the game payload it forwards.
+const parties = new Map() // id -> { members:Set<ws>, createdAt }
+const PARTY_TTL = 3 * 3600 * 1000
+const PARTY_CAP = 60
+function newPartyId() {
+  let id
+  do {
+    id = ''
+    for (let i = 0; i < 5; i++) id += ROOM_CHARS[crypto.randomInt(ROOM_CHARS.length)]
+  } while (parties.has(id))
+  return id
+}
+function partyOther(ws) {
+  const p = parties.get(meta.get(ws)?.partyId)
+  if (!p) return null
+  for (const w of p.members) if (w !== ws && w.readyState === 1) return w
+  return null
+}
+function leaveParty(ws, notify = true) {
+  const st = meta.get(ws)
+  if (!st || !st.partyId) return
+  const p = parties.get(st.partyId)
+  st.partyId = null
+  if (!p) return
+  p.members.delete(ws)
+  if (notify) for (const w of p.members) send(w, { t: 'party-peer', left: true })
+  if (p.members.size === 0) parties.delete(p.id)
+}
 function compat(a, b) {
   // a wants b and b wants a
   const aOk = a.want === 'ANY' || a.want === b.me
@@ -184,6 +215,7 @@ setInterval(() => {
       destroyRoom(id)
     }
   }
+  for (const [id, p] of parties) if (Date.now() - p.createdAt > PARTY_TTL) parties.delete(id)
 }, 3600_000)
 
 // protocol-level liveness: dead sockets are terminated within ~30s, so the
@@ -377,6 +409,54 @@ wss.on('connection', (ws) => {
         if (room) roomBroadcast(room, ws, { t: 'room-voice-leave', name: st.name })
         break
       }
+      // ---- party games (2-player board games, no server-side game state) ----
+      case 'party-create': {
+        leaveParty(ws)
+        if (parties.size >= PARTY_CAP) { send(ws, { t: 'party-error', reason: 'busy' }); break }
+        const id = newPartyId()
+        st.pid = typeof m.pid === 'string' ? m.pid.slice(0, 32) : null
+        parties.set(id, { id, members: new Set([ws]), createdAt: Date.now() })
+        st.partyId = id
+        send(ws, { t: 'party-created', id })
+        break
+      }
+      case 'party-join': {
+        const id = typeof m.id === 'string' ? m.id.trim().toLowerCase().slice(0, 12) : ''
+        const p = parties.get(id)
+        if (!p) { send(ws, { t: 'party-error', reason: 'not found' }); break }
+        if (p.members.has(ws)) { send(ws, { t: 'party-joined', id, host: p.members.size === 1 }); break }
+        const pid = typeof m.pid === 'string' ? m.pid.slice(0, 32) : null
+        if (p.members.size >= 2) {
+          // same browser coming back (refresh, back/forward cache ghost): swap its
+          // own stale socket out instead of locking the player out of their game
+          let swapped = false
+          if (pid) {
+            for (const w of [...p.members]) {
+              const om = meta.get(w)
+              if (om && om.pid === pid) { om.partyId = null; p.members.delete(w); try { w.close() } catch {} ; swapped = true }
+            }
+          }
+          if (!swapped) { send(ws, { t: 'party-error', reason: 'full' }); break }
+        }
+        leaveParty(ws)
+        st.pid = pid
+        p.members.add(ws)
+        st.partyId = id
+        send(ws, { t: 'party-joined', id, host: false })
+        for (const w of p.members) if (w !== ws) send(w, { t: 'party-peer', joined: true })
+        break
+      }
+      case 'party-msg': {
+        const other = partyOther(ws)
+        if (!other) { send(ws, { t: 'party-peer', left: true }); break }
+        other.send(JSON.stringify({ t: 'party-msg', data: m.data }))
+        break
+      }
+      case 'party-leave': {
+        leaveParty(ws)
+        send(ws, { t: 'party-left' })
+        break
+      }
       // relayed verbatim to partner (ciphertext / keys / webrtc signalling / blobs)
       case 'key':
       case 'msg':
@@ -399,6 +479,7 @@ wss.on('connection', (ws) => {
   })
 
   ws.on('close', () => {
+    leaveParty(ws)
     const p = pairs.get(ws)
     const st = meta.get(ws)
     const roomId = st?.roomId
