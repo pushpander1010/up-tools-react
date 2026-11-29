@@ -186,7 +186,20 @@ setInterval(() => {
   }
 }, 3600_000)
 
+// protocol-level liveness: dead sockets are terminated within ~30s, so the
+// partner gets an immediate partner-left instead of chatting into the void.
+const sweep = setInterval(() => {
+  for (const ws of wss.clients) {
+    if (ws.isAlive === false) { try { ws.terminate() } catch {} ; continue }
+    ws.isAlive = false
+    try { ws.ping() } catch {}
+  }
+}, 25000)
+wss.on('close', () => clearInterval(sweep))
+
 wss.on('connection', (ws) => {
+  ws.isAlive = true
+  ws.on('pong', () => { ws.isAlive = true })
   const id = 'u' + (nextId++)
   meta.set(ws, { id, me: null, want: 'ANY', adult: false, blocked: new Set(), hits: [], reports: 0, name: guestName(), roomId: null })
   send(ws, { t: 'hello', id, name: meta.get(ws).name })
@@ -196,6 +209,9 @@ wss.on('connection', (ws) => {
     try { m = JSON.parse(raw.toString()) } catch { return }
     const st = meta.get(ws)
     if (!st) return
+    // app-level heartbeat: client pings, we pong. Lets the browser spot a dead
+    // socket in ~25s instead of waiting for a TCP timeout minutes later.
+    if (m.t === 'ping') { send(ws, { t: 'pong' }); return }
     // rate limit (skip for queue/join)
     if (m.t !== 'join' && m.t !== 'next') {
       const now = Date.now()

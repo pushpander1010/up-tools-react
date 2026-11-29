@@ -5,6 +5,10 @@ const BACKEND_URL = 'wss://backend.uptools.in/chat-ws'
 const BACKEND_HEALTH = 'https://backend.uptools.in/chat-ws/health'
 const BACKEND_CRED = 'https://backend.uptools.in/chat-ws/turn-cred'
 const STUN_ONLY = [{ urls: 'stun:stun.l.google.com:19302' }]
+// Connection liveness: a chat must never sit open on a dead socket.
+const HB_INTERVAL = 8000 // ping the server every 8s
+const HB_TIMEOUT = 22000 // no traffic for 22s => socket is stale, close it
+const RETRY_DELAYS = [800, 1600, 3000, 5000, 8000, 12000, 16000] // auto-retry backoff
 // Voice relay login: short-lived pass fetched from our own server at call
 // time (never stored in code). Falls back to direct connection if unreachable.
 async function getIceServers() {
@@ -192,6 +196,31 @@ export default function stranger_chat() {
   const [peerAct, setPeerAct] = useState(null) // 'typing…' | 'sending a photo…' | 'recording voice…' | 'Name: …'
   const typingTimerRef = useRef(null)
   const typingOnRef = useRef(false)
+  // ---- resilient-connection state (heartbeat, instant close, auto-retry) ----
+  const [conn, setConn] = useState('idle') // idle | connecting | online | retrying | offline
+  const [connected, setConnected] = useState(false)
+  const [unread, setUnread] = useState(0)
+  const [showJump, setShowJump] = useState(false)
+  const [chatH, setChatH] = useState(() => {
+    try {
+      const vh = window.innerHeight || 700
+      const wide = (window.innerWidth || 400) >= 640
+      return Math.max(420, Math.min(vh - (wide ? 210 : 150), 720))
+    } catch { return 560 }
+  })
+  const stageRef = useRef(stage); stageRef.current = stage
+  const roomRef = useRef(room); roomRef.current = room
+  const meRef = useRef(me); meRef.current = me
+  const wantRef = useRef(want); wantRef.current = want
+  const genRef = useRef(0)
+  const hbRef = useRef(null)
+  const lastSeenRef = useRef(0)
+  const retryTimerRef = useRef(null)
+  const retryCountRef = useRef(0)
+  const intentRef = useRef(null) // {kind:'chat'} | {kind:'room', id, password}
+  const pendingActionRef = useRef(null) // create-room / join-room payload sent on open
+  const pongSeenRef = useRef(false)
+  const attemptRef = useRef(null)
   const actTimerRef = useRef(null)
   const showPeerAct = useCallback((text) => {
     setPeerAct(text)
@@ -229,7 +258,10 @@ export default function stranger_chat() {
   const onScrollList = useCallback(() => {
     const el = listRef.current
     if (!el) return
-    nearBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 120
+    const near = el.scrollHeight - el.scrollTop - el.clientHeight < 120
+    nearBottomRef.current = near
+    setShowJump(prev => (prev === !near ? prev : !near))
+    if (near) setUnread(0)
   }, [])
 
   useEffect(() => {
@@ -275,79 +307,351 @@ export default function stranger_chat() {
   }, [])
 
   const push = useCallback((who, kind, body) => {
-    setMsgs(p => [...p.slice(-99), { who, kind, body, at: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) }])
+    const at = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    const id = Math.random().toString(36).slice(2) + Date.now().toString(36)
+    setMsgs(p => [...p.slice(-99), { id, who, kind, body, at }])
+    if (who === 'them' && !nearBottomRef.current) setUnread(u => Math.min(99, u + 1))
+  }, [])
+
+  const jumpToBottom = useCallback(() => {
+    const el = listRef.current
+    nearBottomRef.current = true
+    setUnread(0)
+    setShowJump(false)
+    if (!el) return
+    try { el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' }) } catch { el.scrollTop = el.scrollHeight }
   }, [])
 
   const cidRef = useRef(null)
   if (!cidRef.current) {
     try { cidRef.current = Math.random().toString(36).slice(2) + Date.now().toString(36) } catch { cidRef.current = 'x' }
   }
-  const connect = useCallback(() => {
-    if (!adult) { setNotice('Please confirm you are 18 or older.'); return }
-    ensureNotifPerm()
-    try { document.title = 'Searching… — UpTools Stranger Chat' } catch {}
-    setNotice('')
-    setMsgs([])
-    aesRef.current = null
-    // close any previous socket first — otherwise Retry leaves the old
-    // socket in the server queue and the server pairs us with ourselves
-    try { wsRef.current?.close() } catch {}
+  // ---------- resilient connection: heartbeat + instant close on drop + auto-retry ----------
+  const killSocket = useCallback(() => {
+    if (hbRef.current) { clearInterval(hbRef.current); hbRef.current = null }
+    if (retryTimerRef.current) { clearTimeout(retryTimerRef.current); retryTimerRef.current = null }
+    genRef.current += 1
+    const ws = wsRef.current
     wsRef.current = null
-    setStage('matching')
-    setStatus('Checking server… 💕');
-    // Preflight: plain HTTPS first. If this fails, the phone's network has
-    // not picked up the new chat address yet (DNS cache) — WS would hang.
-    (async () => {
-      try {
-        const ctl = new AbortController()
-        const killer = setTimeout(() => ctl.abort(), 8000)
-        const res = await fetch(BACKEND_HEALTH + '?t=' + Date.now(), { signal: ctl.signal })
-        clearTimeout(killer)
-        if (!res.ok) throw new Error('bad')
-      } catch {
-        setStatus('Your network cannot reach the chat server yet — the new address is still spreading to your provider. Toggle airplane mode on/off, or switch WiFi/mobile data, then press Retry. 💗')
+    setConnected(false)
+    if (!ws) return
+    try { ws.onopen = null; ws.onmessage = null; ws.onclose = null; ws.onerror = null } catch {}
+    try { ws.close() } catch {}
+  }, [])
+
+  // hard teardown of every media path (call, room voice, recorder) — no ghost mic
+  const teardownMedia = useCallback(() => {
+    try { pcRef.current?.close() } catch {}
+    pcRef.current = null
+    try { Object.keys(rvPCs.current || {}).forEach(k => { try { rvPCs.current[k]?.close() } catch {} }) } catch {}
+    rvPCs.current = {}
+    try { micStreamRef.current?.getTracks().forEach(t => t.stop()) } catch {}
+    micStreamRef.current = null
+    try { rvBoxRef.current?.replaceChildren() } catch {}
+    offerRef.current = null
+    if (callTimerRef.current) { clearInterval(callTimerRef.current); callTimerRef.current = null }
+    try { if (mediaRef.current && mediaRef.current.state !== 'inactive') mediaRef.current.stop() } catch {}
+    setCall('idle'); setCallSecs(0); setMuted(false); setRvOn(false); setRvPeers([]); setRec(false)
+  }, [])
+
+  const endSession = useCallback((text, notifTitle) => {
+    intentRef.current = null
+    pendingActionRef.current = null
+    retryCountRef.current = 0
+    killSocket()
+    teardownMedia()
+    hidePeerAct()
+    typingOnRef.current = false
+    pendingRef.current = []
+    aesRef.current = null
+    setRoom(null)
+    setRoomLink('')
+    setMsgs([])
+    setUnread(0); setShowJump(false)
+    setStage('gate')
+    setConn('idle')
+    setStatus(text || 'Ready — press Start to meet a stranger. 💕')
+    setNotice('')
+    try { history.replaceState(null, '', window.location.pathname) } catch {}
+    try { document.title = 'Stranger Chat - Talk to Strangers Online' } catch {}
+    if (notifTitle) pingUser(notifTitle, text)
+  }, [killSocket, teardownMedia, hidePeerAct])
+
+  const scheduleRetry = useCallback((hint) => {
+    if (!intentRef.current) return
+    if (retryTimerRef.current) { clearTimeout(retryTimerRef.current); retryTimerRef.current = null }
+    const n = retryCountRef.current
+    if (n >= RETRY_DELAYS.length) {
+      setConn('offline')
+      setConnected(false)
+      setStatus((hint ? hint + ' ' : '') + 'Could not reconnect — check your internet, then press Retry.')
+      return
+    }
+    retryCountRef.current = n + 1
+    setConn(n === 0 ? 'connecting' : 'retrying')
+    setConnected(false)
+    setStatus((hint ? hint + ' ' : '') + (n === 0 ? 'Reconnecting…' : 'Reconnecting (attempt ' + (n + 1) + ')…'))
+    retryTimerRef.current = setTimeout(() => {
+      retryTimerRef.current = null
+      if (intentRef.current && attemptRef.current) attemptRef.current()
+    }, RETRY_DELAYS[n])
+  }, [])
+
+  // called the moment a socket looks dead: chat closes FIRST, then we retry
+  const dropConnection = useCallback((hint) => {
+    if (!intentRef.current) { killSocket(); setConn('idle'); return }
+    killSocket()
+    hidePeerAct()
+    typingOnRef.current = false
+    pendingRef.current = []
+    if (typingTimerRef.current) clearTimeout(typingTimerRef.current)
+    teardownMedia()
+    aesRef.current = null
+    setPendingImg(null)
+    const inRoom = !!roomRef.current
+    if (stageRef.current === 'chat' || inRoom) {
+      setStage('matching')
+      if (!inRoom) { setMsgs([]); setUnread(0); setShowJump(false) }
+      setNotice('')
+      try { document.title = 'Reconnecting… — UpTools Stranger Chat' } catch {}
+    }
+    scheduleRetry(hint)
+  }, [killSocket, hidePeerAct, teardownMedia, scheduleRetry])
+
+  const attemptConnect = useCallback(() => {
+    const intent = intentRef.current
+    if (!intent) return
+    killSocket()
+    const gen = genRef.current
+    setConn('connecting')
+    setConnected(false)
+    const act = pendingActionRef.current
+    if (act) setStatus(act.t === 'create-room' ? 'Creating room… 💕' : 'Joining room… 💕')
+    else if (intent.kind === 'room' && intent.id) setStatus('Rejoining room ' + intent.id + '… 💕')
+    else setStatus('Connecting… 💕')
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      setConn('offline')
+      scheduleRetry('You are offline. Chat closed — reconnect when your internet is back.')
+      return
+    }
+    let ws
+    try { ws = new WebSocket(BACKEND_URL) } catch { scheduleRetry(''); return }
+    wsRef.current = ws
+    lastSeenRef.current = Date.now()
+    pongSeenRef.current = false
+    const live = () => genRef.current === gen && wsRef.current === ws
+    const slow = setTimeout(() => {
+      if (!live() || ws.readyState === 1) return
+      try { ws.onclose = null; ws.close() } catch {}
+      if (live()) dropConnection('Server took too long to answer.')
+    }, 10000)
+
+    ws.onopen = async () => {
+      clearTimeout(slow)
+      if (!live()) return
+      lastSeenRef.current = Date.now()
+      retryCountRef.current = 0
+      setConnected(true)
+      setConn('online')
+      if (hbRef.current) clearInterval(hbRef.current)
+      // heartbeat: any inbound frame counts as life; a silent socket is dropped
+      hbRef.current = setInterval(() => {
+        if (!live() || ws.readyState !== 1) return
+        try { ws.send(JSON.stringify({ t: 'ping' })) } catch { dropConnection('Connection went stale.'); return }
+        if (document.hidden) return // background tabs throttle timers — don't judge here
+        if (pongSeenRef.current && Date.now() - lastSeenRef.current > HB_TIMEOUT) dropConnection('Connection went stale.')
+      }, HB_INTERVAL)
+      const act = pendingActionRef.current
+      const it = intentRef.current
+      if (!it) return
+      if (act) {
+        pendingActionRef.current = null
+        try { ws.send(JSON.stringify(act)) } catch {}
         return
       }
-      openSocket()
-    })()
-  }, [adult, me, want, push, stage])
+      if (it.kind === 'room' && it.id) {
+        try { ws.send(JSON.stringify({ t: 'join-room', id: it.id, password: it.password || '' })) } catch {}
+        return
+      }
+      try {
+        ecdhRef.current = await genECDH()
+        const pub = await exportPub(ecdhRef.current)
+        if (!live()) return
+        ws.send(JSON.stringify({ t: 'join', me: meRef.current, want: wantRef.current, adult: true, pub, cid: cidRef.current }))
+      } catch {
+        try { ws.send(JSON.stringify({ t: 'join', me: meRef.current, want: wantRef.current, adult: true, cid: cidRef.current })) } catch {}
+      }
+    }
 
-  const openSocket = useCallback(() => {
-    setStatus('Connecting… 💕')
-    try {
-      const ws = new WebSocket(BACKEND_URL)
-      wsRef.current = ws
-      const to = setTimeout(() => {
-        if (ws.readyState !== 1) {
-          try { ws.close() } catch {}
-          setStatus('Server is taking too long. Press Retry.')
-        }
-      }, 12000)
-      ws.onopen = async () => {
-        clearTimeout(to)
-        setStatus('Connected. Finding someone special… 💕')
-        try {
-          ecdhRef.current = await genECDH()
-          const pub = await exportPub(ecdhRef.current)
-          ws.send(JSON.stringify({ t: 'join', me, want, adult: true, pub, cid: cidRef.current }))
-        } catch {
-          ws.send(JSON.stringify({ t: 'join', me, want, adult: true, cid: cidRef.current }))
+    ws.onmessage = async (ev) => {
+      if (!live()) return
+      let m
+      try { m = JSON.parse(ev.data) } catch { return }
+      lastSeenRef.current = Date.now()
+      if (m.t === 'pong') { pongSeenRef.current = true; return }
+      if (m.t === 'waiting') { setStatus('Waiting for a stranger… keep this tab open 💗') }
+      else if (m.t === 'warn') setNotice(String(m.msg || 'Slow down a little 💕'))
+      else if (m.t === 'error') { setNotice(String(m.msg || 'Something went wrong.')); setStatus(String(m.msg || 'Something went wrong.')) }
+      else if (m.t === 'left') endSession('Ready — press Start to meet a stranger. 💕')
+      else if (m.t === 'paired') {
+        retryCountRef.current = 0
+        setConn('online'); setConnected(true)
+        setStage('chat')
+        setUnread(0); setShowJump(false)
+        nearBottomRef.current = true
+        hidePeerAct()
+        setStatus('💘 Connected. Messages are end-to-end encrypted.')
+        push('sys', 'text', '💘 Stranger connected. Say hi! (🔒 E2E encrypted)')
+        try { document.title = '💘 Stranger found! — UpTools' } catch {}
+        pingUser('💘 Stranger found!', 'Say hi — someone is waiting to chat.')
+      }
+      else if (m.t === 'partner-left') {
+        // chat closes for BOTH — never leave a dead window
+        endSession('Stranger left — chat closed. Press Start to meet someone new. 💔', 'Chat closed')
+      }
+      else if (m.t === 'hello' && m.name) setMyName(m.name)
+      else if (m.t === 'room-created') {
+        const pw = (intentRef.current && intentRef.current.password) || ''
+        intentRef.current = { kind: 'room', id: m.id, password: pw }
+        pendingActionRef.current = null
+        retryCountRef.current = 0
+        setConn('online'); setConnected(true)
+        setRoom({ id: m.id, members: m.members || [] })
+        const link = 'https://www.uptools.in/stranger-chat/#room=' + m.id
+        setRoomLink(link)
+        try { window.location.hash = 'room=' + m.id } catch {}
+        setStage('chat')
+        setMsgs([])
+        setStatus('🏠 Room ' + m.id + ' created — share the link with up to 8 friends.')
+        push('sys', 'text', '🏠 Room created. You are ' + (m.name || myName) + '. Share the link to invite up to 8 people.')
+      }
+      else if (m.t === 'room-joined') {
+        const pw = (intentRef.current && intentRef.current.password) || ''
+        const rejoin = !!(roomRef.current && roomRef.current.id === m.id)
+        intentRef.current = { kind: 'room', id: m.id, password: pw }
+        pendingActionRef.current = null
+        retryCountRef.current = 0
+        setConn('online'); setConnected(true)
+        setRoom({ id: m.id, members: m.members || [] })
+        setRoomLink('https://www.uptools.in/stranger-chat/#room=' + m.id)
+        setStage('chat')
+        if (!rejoin) {
+          setMsgs([])
+          setStatus('🏠 Joined room ' + m.id + ' as ' + (m.name || 'guest') + '.')
+          push('sys', 'text', '🏠 You joined as ' + (m.name || 'guest') + ' (' + ((m.members || []).length) + ' in room).')
+        } else {
+          setStatus('🔄 Reconnected to room ' + m.id + '.')
+          push('sys', 'text', '🔄 Reconnected — ' + ((m.members || []).length) + ' in room.')
         }
       }
-      ws.onmessage = async (ev) => {
-        let m
-        try { m = JSON.parse(ev.data) } catch { return }
-        if (m.t === 'waiting') setStatus('Waiting for a stranger… keep this tab open 💗')
-        else if (m.t === 'paired') {
-          setStage('chat')
-          hidePeerAct()
+      else if (m.t === 'room-error') {
+        const r = m.reason === 'bad password' ? 'Wrong room password. 💔'
+          : m.reason === 'full' ? 'Room is full (8 max). 💔'
+          : m.reason === 'expired' ? 'Room expired (24h). Create a new one. 💔'
+          : m.reason === 'not in room' ? 'You left the room.'
+          : 'Room not found — check the link. 💔'
+        intentRef.current = null
+        pendingActionRef.current = null
+        retryCountRef.current = 0
+        setNotice(r)
+        setStatus(r)
+        setConn('idle')
+        setRoom(null); setRoomLink('')
+        setStage('gate')
+        killSocket()
+      }
+      else if (m.t === 'peer-joined' && m.name) {
+        setRoom(rm => rm ? { ...rm, members: [...new Set([...(rm.members || []), m.name])] } : rm)
+        push('sys', 'text', '🎉 ' + m.name + ' joined the room')
+      }
+      else if (m.t === 'peer-left' && m.name) {
+        setRoom(rm => rm ? { ...rm, members: (rm.members || []).filter(x => x !== m.name) } : rm)
+        push('sys', 'text', '👋 ' + m.name + ' left the room')
+      }
+      else if (m.t === 'room-msg' && typeof m.text === 'string') {
+        push('them', 'text', (m.name ? m.name + ': ' : '') + m.text)
+        try { if (document.hidden) document.title = '(1) New message — UpTools' } catch {}
+        pingUser('New message in room', (m.name ? m.name + ': ' : '') + m.text)
+      }
+      else if ((m.t === 'room-img' || m.t === 'room-audio') && m.url) {
+        push('them', m.t === 'room-img' ? 'img' : 'audio', m.url)
+        if (m.name) push('sys', 'text', '— sent by ' + m.name)
+        hidePeerAct()
+        try { if (document.hidden) document.title = '(1) New message — UpTools' } catch {}
+        pingUser('New message in room', m.name ? '— sent by ' + m.name : 'New photo/voice note')
+      }
+      else if (m.t === 'typing') {
+        if (m.state) showPeerAct('Stranger is typing…')
+        else hidePeerAct()
+      }
+      else if (m.t === 'activity') {
+        if (m.kind === 'image') showPeerAct('Stranger is sending a photo…')
+        else if (m.kind === 'voice') showPeerAct('Stranger is recording a voice note…')
+        else hidePeerAct()
+      }
+      else if (m.t === 'room-typing' && m.name) {
+        if (m.state) showPeerAct(m.name + ' is typing…')
+        else hidePeerAct()
+      }
+      else if (m.t === 'room-activity' && m.name) {
+        if (m.kind === 'image') showPeerAct(m.name + ' is sending a photo…')
+        else if (m.kind === 'voice') showPeerAct(m.name + ' is recording a voice note…')
+        else hidePeerAct()
+      }
+      else if (m.t === 'key' && m.pub && ecdhRef.current && !aesRef.current) {
+        try {
+          aesRef.current = await deriveAES(ecdhRef.current.privateKey, m.pub)
           setStatus('💘 Connected. Messages are end-to-end encrypted.')
-          push('sys', 'text', '💘 Stranger connected. Say hi! (🔒 E2E encrypted)')
-          try { document.title = '💘 Stranger found! — UpTools' } catch {}
-          pingUser('💘 Stranger found!', 'Say hi — someone is waiting to chat.')
+          const q = pendingRef.current.splice(0)
+          for (const text of q) {
+            try {
+              const c = await encText(aesRef.current, text)
+              ws.send(JSON.stringify({ t: 'msg', ...c }))
+            } catch {}
+          }
+          if (q.length) setNotice('')
+        } catch {}
+      }
+      else if (m.t === 'msg' && m.iv && m.data) {
+        if (aesRef.current) {
+          try {
+            const txt = await decText(aesRef.current, m.iv, m.data)
+            push('them', 'text', txt); hidePeerAct()
+            try { if (document.hidden) document.title = '(1) New message — UpTools' } catch {}
+            pingUser('New message from stranger', txt)
+          } catch {}
         }
-        else if (m.t === 'partner-left') {
-          // chat closes for BOTH — back to start page, no stale window
+      }
+      else if ((m.t === 'img' || m.t === 'audio') && m.url) {
+        push('them', m.t, m.url)
+        hidePeerAct()
+        try { if (document.hidden) document.title = '(1) New message — UpTools' } catch {}
+        pingUser('New message from stranger', m.t === 'img' ? '📷 Sent a photo' : '🎙 Sent a voice note')
+      }
+      else if (m.t === 'call-offer' && m.sdp) {
+        if (pcRef.current || offerRef.current) {
+          try { ws.send(JSON.stringify({ t: 'call-end', busy: true })) } catch {}
+        } else {
+          offerRef.current = m.sdp
+          setCall('incoming')
+          push('sys', 'text', '📞 Incoming call…')
+        }
+      }
+      else if (m.t === 'call-answer' && m.sdp && pcRef.current) {
+        try {
+          await pcRef.current.setRemoteDescription(new RTCSessionDescription(m.sdp))
+          setCall('incall')
+          setCallSecs(0)
+          if (callTimerRef.current) clearInterval(callTimerRef.current)
+          callTimerRef.current = setInterval(() => setCallSecs(s => s + 1), 1000)
+          push('sys', 'text', '📞 Call connected 💕')
+        } catch {}
+      }
+      else if (m.t === 'ice' && m.cand && pcRef.current) {
+        try { await pcRef.current.addIceCandidate(new RTCIceCandidate(m.cand)) } catch {}
+      }
+      else if (m.t === 'call-end') {
+        if (pcRef.current || offerRef.current) {
           try { pcRef.current?.close() } catch {}
           pcRef.current = null
           try { micStreamRef.current?.getTracks().forEach(t => t.stop()) } catch {}
@@ -355,189 +659,157 @@ export default function stranger_chat() {
           offerRef.current = null
           if (callTimerRef.current) { clearInterval(callTimerRef.current); callTimerRef.current = null }
           setCall('idle')
-          hidePeerAct()
-          aesRef.current = null
-          pendingRef.current = []
-          try { ws.close() } catch {}
-          wsRef.current = null
-          setRoom(null)
-          setRoomLink('')
-          try { history.replaceState(null, '', window.location.pathname) } catch {}
-          try { document.title = 'Stranger Chat - Talk to Strangers Online' } catch {}
-          setMsgs([])
-          setStage('gate')
-          setStatus('Stranger left — chat closed. Press Start to meet someone new. 💔')
-          setNotice('')
-          pingUser('Chat closed', 'The stranger left. Start again to meet someone new.')
+          setCallSecs(0)
+          setMuted(false)
+          push('sys', 'text', m.busy ? 'Stranger is on another call.' : 'Call ended by stranger.')
         }
-        else if (m.t === 'hello' && m.name) setMyName(m.name)
-        else if (m.t === 'room-created') {
-          setRoom({ id: m.id, members: m.members || [] })
-          const link = 'https://www.uptools.in/stranger-chat/#room=' + m.id
-          setRoomLink(link)
-          try { window.location.hash = 'room=' + m.id } catch {}
-          setStage('chat')
-          setMsgs([])
-          setStatus('🏠 Room ' + m.id + ' created. Share the link — transport-encrypted (no E2E in rooms).')
-          push('sys', 'text', '🏠 Room created. You are ' + (m.name || myName) + '. Share the link to invite up to 8 people.')
-        }
-        else if (m.t === 'room-joined') {
-          setRoom({ id: m.id, members: m.members || [] })
-          setRoomLink('https://www.uptools.in/stranger-chat/#room=' + m.id)
-          setStage('chat')
-          setMsgs([])
-          setStatus('🏠 Joined room ' + m.id + ' as ' + (m.name || '') + ' — transport-encrypted (no E2E in rooms).')
-          push('sys', 'text', '🏠 You joined as ' + (m.name || 'guest') + ' (' + ((m.members || []).length) + ' in room).')
-        }
-        else if (m.t === 'room-error') {
-          const r = m.reason === 'bad password' ? 'Wrong room password. 💔'
-            : m.reason === 'full' ? 'Room is full (8 max). 💔'
-            : m.reason === 'expired' ? 'Room expired (24h). Create a new one. 💔'
-            : 'Room not found — check the link. 💔'
-          setNotice(r)
-          setStatus(r)
-        }
-        else if (m.t === 'peer-joined' && m.name) {
-          setRoom(rm => rm ? { ...rm, members: [...new Set([...(rm.members || []), m.name])] } : rm)
-          push('sys', 'text', '🎉 ' + m.name + ' joined the room')
-        }
-        else if (m.t === 'peer-left' && m.name) {
-          setRoom(rm => rm ? { ...rm, members: (rm.members || []).filter(x => x !== m.name) } : rm)
-          push('sys', 'text', '👋 ' + m.name + ' left the room')
-        }
-        else if (m.t === 'room-msg' && typeof m.text === 'string') {
-          push('them', 'text', (m.name ? m.name + ': ' : '') + m.text)
-          try { if (document.hidden) document.title = '(1) New message — UpTools' } catch {}
-          pingUser('New message in room', (m.name ? m.name + ': ' : '') + m.text)
-        }
-        else if ((m.t === 'room-img' || m.t === 'room-audio') && m.url) {
-          push('them', m.t === 'room-img' ? 'img' : 'audio', m.url)
-          if (m.name) push('sys', 'text', '— sent by ' + m.name)
-          hidePeerAct()
-          try { if (document.hidden) document.title = '(1) New message — UpTools' } catch {}
-          pingUser('New message in room', m.name ? '— sent by ' + m.name : 'New photo/voice note')
-        }
-        else if (m.t === 'typing') {
-          if (m.state) showPeerAct('Stranger is typing…')
-          else hidePeerAct()
-        }
-        else if (m.t === 'activity') {
-          if (m.kind === 'image') showPeerAct('Stranger is sending a photo…')
-          else if (m.kind === 'voice') showPeerAct('Stranger is recording a voice note…')
-          else hidePeerAct()
-        }
-        else if (m.t === 'room-typing' && m.name) {
-          if (m.state) showPeerAct(m.name + ' is typing…')
-          else hidePeerAct()
-        }
-        else if (m.t === 'room-activity' && m.name) {
-          if (m.kind === 'image') showPeerAct(m.name + ' is sending a photo…')
-          else if (m.kind === 'voice') showPeerAct(m.name + ' is recording a voice note…')
-          else hidePeerAct()
-        }
-        else if (m.t === 'key' && m.pub && ecdhRef.current && !aesRef.current) {
-          try {
-            aesRef.current = await deriveAES(ecdhRef.current.privateKey, m.pub)
-            setStatus('💘 Connected. Messages are end-to-end encrypted.')
-            // flush messages typed while encryption was setting up
-            const q = pendingRef.current.splice(0)
-            for (const text of q) {
-              try {
-                const c = await encText(aesRef.current, text)
-                ws.send(JSON.stringify({ t: 'msg', ...c }))
-              } catch {}
-            }
-            if (q.length) setNotice('')
-          } catch {}
-        }
-        else if (m.t === 'msg' && m.iv && m.data) {
-          if (aesRef.current) {
-            try {
-              const txt = await decText(aesRef.current, m.iv, m.data)
-              push('them', 'text', txt); hidePeerAct()
-              try { if (document.hidden) document.title = '(1) New message — UpTools' } catch {}
-              pingUser('New message from stranger', txt)
-            } catch {}
-          }
-        }
-        else if ((m.t === 'img' || m.t === 'audio') && m.url) {
-          push('them', m.t, m.url)
-          hidePeerAct()
-          try { if (document.hidden) document.title = '(1) New message — UpTools' } catch {}
-          pingUser('New message from stranger', m.t === 'img' ? '📷 Sent a photo' : '🎙 Sent a voice note')
-        }
-        else if (m.t === 'call-offer' && m.sdp) {
-          if (pcRef.current || offerRef.current) {
-            try { ws.send(JSON.stringify({ t: 'call-end', busy: true })) } catch {}
-          } else {
-            offerRef.current = m.sdp
-            setCall('incoming')
-            push('sys', 'text', '📞 Incoming call…')
-          }
-        }
-        else if (m.t === 'call-answer' && m.sdp && pcRef.current) {
-          try {
-            await pcRef.current.setRemoteDescription(new RTCSessionDescription(m.sdp))
-            setCall('incall')
-            setCallSecs(0)
-            if (callTimerRef.current) clearInterval(callTimerRef.current)
-            callTimerRef.current = setInterval(() => setCallSecs(s => s + 1), 1000)
-            push('sys', 'text', '📞 Call connected 💕')
-          } catch {}
-        }
-        else if (m.t === 'ice' && m.cand && pcRef.current) {
-          try { await pcRef.current.addIceCandidate(new RTCIceCandidate(m.cand)) } catch {}
-        }
-        else if (m.t === 'call-end') {
-          if (pcRef.current || offerRef.current) {
-            try { pcRef.current?.close() } catch {}
-            pcRef.current = null
-            try { micStreamRef.current?.getTracks().forEach(t => t.stop()) } catch {}
-            micStreamRef.current = null
-            offerRef.current = null
-            if (callTimerRef.current) { clearInterval(callTimerRef.current); callTimerRef.current = null }
-            setCall('idle')
-            setCallSecs(0)
-            setMuted(false)
-            push('sys', 'text', m.busy ? 'Stranger is on another call.' : 'Call ended by stranger.')
-          }
-        }
-        else if (m.t === 'reported') setStatus('Reported. Finding someone new…')
       }
-      ws.onclose = () => {
-        if (stage !== 'chat') setStatus('Connection lost. Check internet and try again.')
-      }
-      ws.onerror = () => {}
-    } catch {
-      setStage('matching')
-      setStatus('Connection failed. Try again.')
+      else if (m.t === 'reported') setStatus('Reported. Finding someone new…')
     }
-  }, [adult, me, want, push, stage])
+
+    ws.onclose = () => {
+      clearTimeout(slow)
+      if (!live()) return
+      dropConnection('Connection lost. Chat closed.')
+    }
+    ws.onerror = () => {}
+  }, [killSocket, dropConnection, endSession, scheduleRetry, push, hidePeerAct, showPeerAct])
+
+  attemptRef.current = attemptConnect
+
+  const connect = useCallback(() => {
+    if (!adult) { setNotice('Please confirm you are 18 or older.'); return }
+    ensureNotifPerm()
+    try { document.title = 'Searching… — UpTools Stranger Chat' } catch {}
+    setNotice('')
+    setMsgs([])
+    setUnread(0); setShowJump(false)
+    aesRef.current = null
+    setRoom(null)
+    setRoomLink('')
+    try { history.replaceState(null, '', window.location.pathname) } catch {}
+    intentRef.current = { kind: 'chat' }
+    pendingActionRef.current = null
+    retryCountRef.current = 0
+    setStage('matching')
+    setStatus('Checking server… 💕')
+    setConn('connecting')
+    // Preflight: plain HTTPS first. If this fails the phone's network has not
+    // picked up the chat address yet (DNS cache) — say so, then retry by itself.
+    ;(async () => {
+      const mine = intentRef.current
+      let ok = false
+      try {
+        const ctl = new AbortController()
+        const killer = setTimeout(() => ctl.abort(), 8000)
+        const res = await fetch(BACKEND_HEALTH + '?t=' + Date.now(), { signal: ctl.signal })
+        clearTimeout(killer)
+        ok = !!res.ok
+      } catch {}
+      if (intentRef.current !== mine) return
+      if (ok) { attemptRef.current(); return }
+      scheduleRetry('Chat server unreachable — your network may still be updating.')
+    })()
+  }, [adult, scheduleRetry])
+
+  const retryNow = useCallback(() => {
+    if (!intentRef.current) { setStage('gate'); setStatus('Ready — press Start to meet a stranger. 💕'); return }
+    retryCountRef.current = 0
+    if (attemptRef.current) attemptRef.current()
+  }, [])
+
+  // keep the socket honest across tab switches and network flaps
+  useEffect(() => {
+    const onOff = () => { if (intentRef.current) dropConnection('You are offline. Chat closed.') }
+    const onOn = () => {
+      if (!intentRef.current) return
+      const ws = wsRef.current
+      if (!ws || ws.readyState !== 1) { retryCountRef.current = 0; if (attemptRef.current) attemptRef.current() }
+    }
+    const onVis = () => {
+      if (document.hidden || !intentRef.current) return
+      const ws = wsRef.current
+      if (!ws || ws.readyState !== 1) { if (attemptRef.current) attemptRef.current(); return }
+      if (!pongSeenRef.current) return
+      // backgrounded tabs get their timers throttled — probe once we're back
+      const seen = lastSeenRef.current
+      try { ws.send(JSON.stringify({ t: 'ping' })) } catch { dropConnection('Connection went stale.'); return }
+      setTimeout(() => {
+        if (wsRef.current === ws && ws.readyState === 1 && pongSeenRef.current && lastSeenRef.current === seen) dropConnection('Connection went stale.')
+      }, 6000)
+    }
+    window.addEventListener('offline', onOff)
+    window.addEventListener('online', onOn)
+    document.addEventListener('visibilitychange', onVis)
+    return () => {
+      window.removeEventListener('offline', onOff)
+      window.removeEventListener('online', onOn)
+      document.removeEventListener('visibilitychange', onVis)
+    }
+  }, [dropConnection])
+
+  // fixed pixel height: mobile browser bars / keyboard no longer grow or shrink the chat
+  useEffect(() => {
+    const compute = () => {
+      const vh = window.innerHeight || 700
+      const wide = (window.innerWidth || 400) >= 640
+      const h = Math.max(420, Math.min(vh - (wide ? 210 : 150), 720))
+      setChatH(prev => (Math.abs(prev - h) > 40 ? h : prev))
+    }
+    compute()
+    let lastW = window.innerWidth
+    const onResize = () => {
+      if (Math.abs(window.innerWidth - lastW) < 40) return // height-only = browser chrome or keyboard
+      lastW = window.innerWidth
+      compute()
+    }
+    const onOrient = () => setTimeout(compute, 300)
+    window.addEventListener('resize', onResize)
+    window.addEventListener('orientationchange', onOrient)
+    return () => { window.removeEventListener('resize', onResize); window.removeEventListener('orientationchange', onOrient) }
+  }, [])
+
+  // notices are transient — they fade instead of piling up
+  useEffect(() => {
+    if (!notice) return
+    const t = setTimeout(() => setNotice(''), 7000)
+    return () => clearTimeout(t)
+  }, [notice])
+
+  // never leave a socket open behind the user's back
+  useEffect(() => () => { try { killSocket() } catch {} }, [killSocket])
+
 
   const sendText = useCallback(async () => {
     const t = draft.trim()
     if (!t) return
+    const ws = wsRef.current
+    if (!ws || ws.readyState !== 1) {
+      // socket died mid-sentence: keep the words, reconnect, never silently drop
+      setNotice('Not connected — reconnecting. Your message is still here.')
+      retryNow()
+      return
+    }
     try { document.title = 'Stranger Chat - Talk to Strangers Online' } catch {}
     setDraft('')
     typingOnRef.current = false
     if (typingTimerRef.current) clearTimeout(typingTimerRef.current)
     sendSignal('typing', { state: false })
     push('me', 'text', t)
-    const ws = wsRef.current
-    if (room && ws && ws.readyState === 1) {
+    if (room) {
       try { ws.send(JSON.stringify({ t: 'room-msg', text: t.slice(0, 2000) })) } catch {}
       return
     }
-    if (ws && ws.readyState === 1 && aesRef.current) {
+    if (aesRef.current) {
       try {
         const c = await encText(aesRef.current, t)
         ws.send(JSON.stringify({ t: 'msg', ...c }))
       } catch {}
-    } else if (ws && ws.readyState === 1 && !aesRef.current) {
+    } else {
       pendingRef.current.push(t)
       setNotice('Setting up encryption… your message sends by itself in a second. 💕')
     }
-  }, [draft, push, room, sendSignal])
+  }, [draft, push, room, sendSignal, retryNow])
 
   // compress any image down under maxBytes (step down quality + size)
   const compressImage = useCallback(async (file, maxBytes) => {
@@ -857,105 +1129,32 @@ export default function stranger_chat() {
     } catch { setNotice('Mic blocked. Allow microphone permission for voice.') }
   }, [room, rvLeave, push])
 
-  // ---- rooms: open a bare socket (no 1-1 join) then create/join ----
-  const openRoomSocket = useCallback((action) => {
+  // ---- rooms: same socket path as 1-1 (auto-rejoins after a network drop) ----
+  const startRoom = useCallback((action, password) => {
     if (!adult) { setNotice('Please confirm you are 18 or older.'); return }
     setNotice('')
-    const run = () => {
-      const ws = wsRef.current
-      if (ws && ws.readyState === 1) { action(ws); return }
-      try {
-        const w2 = new WebSocket(BACKEND_URL)
-        wsRef.current = w2
-        w2.onopen = () => { action(w2) }
-        w2.onmessage = wsRef.current?.onmessage || null
-        // reuse main handler: attach minimal dispatcher by reopening via openSocket path
-        w2.onmessage = async (ev) => {
-          let m
-          try { m = JSON.parse(ev.data) } catch { return }
-          if (m.t === 'hello' && m.name) setMyName(m.name)
-          else if (m.t === 'room-created') {
-            setRoom({ id: m.id, members: m.members || [] })
-            const link = 'https://www.uptools.in/stranger-chat/#room=' + m.id
-            setRoomLink(link)
-            try { window.location.hash = 'room=' + m.id } catch {}
-            setStage('chat'); setMsgs([])
-            setStatus('🏠 Room ' + m.id + ' created. Share the link — transport-encrypted (no E2E in rooms).')
-            push('sys', 'text', '🏠 Room created. You are ' + (m.name || '') + '. Share the link to invite up to 8 people.')
-          } else if (m.t === 'room-joined') {
-            setRoom({ id: m.id, members: m.members || [] })
-            setRoomLink('https://www.uptools.in/stranger-chat/#room=' + m.id)
-            setStage('chat'); setMsgs([])
-            setStatus('🏠 Joined room ' + m.id + ' — transport-encrypted (no E2E in rooms).')
-            push('sys', 'text', '🏠 You joined as ' + (m.name || 'guest') + ' (' + ((m.members || []).length) + ' in room).')
-          } else if (m.t === 'room-error') {
-            const r = m.reason === 'bad password' ? 'Wrong room password. 💔'
-              : m.reason === 'full' ? 'Room is full (8 max). 💔'
-              : m.reason === 'expired' ? 'Room expired (24h). Create a new one. 💔'
-              : m.reason === 'not in room' ? 'You left the room.' : 'Room not found — check the link. 💔'
-            setNotice(r); setStatus(r)
-          } else if (m.t === 'peer-joined' && m.name) {
-            setRoom(rm => rm ? { ...rm, members: [...new Set([...(rm.members || []), m.name])] } : rm)
-            push('sys', 'text', '🎉 ' + m.name + ' joined the room')
-          } else if (m.t === 'peer-left' && m.name) {
-            setRoom(rm => rm ? { ...rm, members: (rm.members || []).filter(x => x !== m.name) } : rm)
-            push('sys', 'text', '👋 ' + m.name + ' left the room')
-          } else if (m.t === 'room-msg' && typeof m.text === 'string') {
-            push('them', 'text', (m.name ? m.name + ': ' : '') + m.text)
-            hidePeerAct()
-          } else if ((m.t === 'room-img' || m.t === 'room-audio') && m.url) {
-            push('them', m.t === 'room-img' ? 'img' : 'audio', m.url)
-            hidePeerAct()
-          } else if (m.t === 'room-typing' && m.name) {
-            if (m.state) showPeerAct(m.name + ' is typing…')
-            else hidePeerAct()
-          } else if (m.t === 'room-activity' && m.name) {
-            if (m.kind === 'image') showPeerAct(m.name + ' is sending a photo…')
-            else if (m.kind === 'voice') showPeerAct(m.name + ' is recording a voice note…')
-            else hidePeerAct()
-          } else if (m.t === 'room-voice-peers' && Array.isArray(m.peers)) {
-            if (rvOnRef.current) { for (const p of m.peers.slice(0, 7)) { try { await rvOfferTo(p) } catch {} } }
-            else setRvPeers(m.peers.slice(0, 7))
-          } else if (m.t === 'room-voice-join' && m.name) {
-            push('sys', 'text', '🎙 ' + m.name + ' joined voice')
-            if (rvOnRef.current) { try { await rvOfferTo(m.name) } catch {} }
-            else setRvPeers(p => p.includes(m.name) ? p : [...p, m.name])
-          } else if (m.t === 'room-voice-offer' && m.from && m.sdp) {
-            if (rvOnRef.current) {
-              try {
-                const ws0 = wsRef.current
-                const pc = rvMakePC(ws0, m.from, await getIceServers())
-                await pc.setRemoteDescription(new RTCSessionDescription(m.sdp))
-                const ans = await pc.createAnswer()
-                await pc.setLocalDescription(ans)
-                ws0.send(JSON.stringify({ t: 'room-voice-answer', to: m.from, sdp: ans }))
-                setRvPeers(p => p.includes(m.from) ? p : [...p, m.from])
-              } catch {}
-            }
-          } else if (m.t === 'room-voice-answer' && m.from && m.sdp) {
-            try { await rvPCs.current[m.from]?.setRemoteDescription(new RTCSessionDescription(m.sdp)) } catch {}
-          } else if (m.t === 'room-voice-ice' && m.from && m.cand) {
-            try { await rvPCs.current[m.from]?.addIceCandidate(new RTCIceCandidate(m.cand)) } catch {}
-          } else if (m.t === 'room-voice-leave' && m.name) {
-            rvDrop(m.name)
-          }
-        }
-      } catch { setNotice('Connection failed. Try again.') }
-    }
-    run()
-  }, [adult, push, rvOfferTo, rvMakePC, rvDrop])
+    setMsgs([])
+    setUnread(0); setShowJump(false)
+    try { closeCall() } catch {}
+    try { rvLeave(true) } catch {}
+    hidePeerAct()
+    pendingActionRef.current = action
+    intentRef.current = { kind: 'room', id: action.id || null, password: password || '' }
+    retryCountRef.current = 0
+    setStage('matching')
+    setStatus(action.id ? 'Joining room… 💕' : 'Creating room… 💕')
+    attemptRef.current()
+  }, [adult, closeCall, rvLeave, hidePeerAct])
 
   const createRoom = useCallback(() => {
-    setMsgs([])
-    openRoomSocket((ws) => { try { ws.send(JSON.stringify({ t: 'create-room', password: roomPw })) } catch {} })
-  }, [openRoomSocket, roomPw])
+    startRoom({ t: 'create-room', password: roomPw }, roomPw)
+  }, [startRoom, roomPw])
 
   const joinRoom = useCallback(() => {
     const id = joinId.trim().toLowerCase()
     if (!id) { setNotice('Enter a room id from the shared link.'); return }
-    setMsgs([])
-    openRoomSocket((ws) => { try { ws.send(JSON.stringify({ t: 'join-room', id, password: joinPw })) } catch {} })
-  }, [openRoomSocket, joinId, joinPw])
+    startRoom({ t: 'join-room', id, password: joinPw }, joinPw)
+  }, [startRoom, joinId, joinPw])
 
   // 6 built-in tap-to-send picture cards (local inline SVG, no network)
   const PICS = [
@@ -982,44 +1181,38 @@ export default function stranger_chat() {
     try { rvLeave(true) } catch {}
     hidePeerAct()
     setPendingImg(null)
+    setUnread(0); setShowJump(false)
     typingOnRef.current = false
     pendingRef.current = []
     setNotice('')
     const ws = wsRef.current
-    if (ws && ws.readyState === 1) { try { ws.send(JSON.stringify({ t: 'next' })) } catch {} }
+    if (ws && ws.readyState === 1) {
+      try { ws.send(JSON.stringify({ t: 'next' })) } catch {}
+      setMsgs([])
+      setStage('matching')
+      setStatus('Finding someone new… 💕')
+      return
+    }
+    // socket already gone: don't sit on a dead chat — reconnect straight away
     setMsgs([])
     setStage('matching')
-    setStatus('Finding someone new… 💕')
-  }, [closeCall, rvLeave])
+    if (intentRef.current) retryNow()
+    else { setStatus('Ready — press Start to meet a stranger. 💕'); setStage('gate') }
+  }, [closeCall, rvLeave, hidePeerAct, retryNow])
 
   const doEnd = useCallback(() => {
-    closeCall()
-    try { rvLeave(true) } catch {}
-    hidePeerAct()
-    setPendingImg(null)
-    typingOnRef.current = false
-    try { wsRef.current?.send(JSON.stringify(room ? { t: 'room-leave' } : { t: 'leave' })); wsRef.current?.close() } catch {}
-    wsRef.current = null
-    aesRef.current = null
-    pendingRef.current = []
-    setRoom(null)
-    setRoomLink('')
-    try { history.replaceState(null, '', window.location.pathname) } catch {}
-    try { document.title = 'Stranger Chat - Talk to Strangers Online' } catch {}
-    setMsgs([])
-    setStage('gate')
-    setStatus('Ready — press Start to meet a stranger. 💕')
-  }, [closeCall, room, rvLeave])
+    endSession('Ready — press Start to meet a stranger. 💕')
+  }, [endSession])
 
   const doReport = useCallback(() => {
     closeCall()
     const ws = wsRef.current
     if (ws && ws.readyState === 1) { try { ws.send(JSON.stringify({ t: 'report' })) } catch {} }
     push('sys', 'text', 'Reported and blocked. Never share personal info with strangers.')
-    setMsgs([])
     setStage('matching')
     setStatus('Reported. Finding someone new…')
-  }, [push, closeCall])
+    if (!ws || ws.readyState !== 1) retryNow()
+  }, [push, closeCall, retryNow])
 
   return (
     <ToolLayout
@@ -1036,6 +1229,7 @@ export default function stranger_chat() {
         { q: 'Is it 18+ only?', a: 'Yes. This page is strictly 18+. You must confirm your age before chatting, per our safety policy.' },
         { q: 'Is my chat private?', a: 'Random 1-1 chats use ECDH + AES-GCM end-to-end encryption. The server only relays ciphertext and stores nothing — no logs, no images, no recordings.' },
         { q: 'What are group rooms?', a: 'Create a room (optional password) and share the link — up to 8 people, link lasts 24h. Rooms are transport-encrypted (TLS) but NOT end-to-end encrypted, since the server relays plain text to the group.' },
+        { q: 'What happens if my internet drops mid-chat?', a: 'The chat closes the instant the connection goes stale — you never sit in a dead window. A tiny heartbeat checks the link every few seconds; when it fails, the page says so and reconnects by itself, then finds you a new stranger. Group rooms rejoin automatically with your history intact.' },
         { q: 'What if someone misbehaves?', a: 'Press Report instantly: it blocks them and finds you someone new. Never share your phone, address, OTPs or photos with ID. For help mail grievance@uptools.in.' },
         { q: 'What are the chat rules?', a: 'Be kind: no nudity, harassment, spam or hate speech. Stay anonymous — never share personal contacts or OTPs. Rule-breakers get reported and blocked immediately.' },
         { q: 'Why is nobody online / matching slow?', a: 'Late-night IST is busiest. Keep the matching tab open — the search keeps running in the background and notifies you when a stranger joins. If it is slow, press Retry or create a group room and share the link with friends.' },
@@ -1109,8 +1303,10 @@ export default function stranger_chat() {
             </div>
           ))}
         </div>
-        <div className="text-xs text-slate-300 bg-white/[0.05] border border-white/10 rounded-xl px-4 py-2.5 leading-relaxed">{status}</div>
-        {notice && <div className="text-xs text-amber-200 bg-amber-500/10 border border-amber-500/25 rounded-xl px-4 py-2.5">{notice}</div>}
+        {stage !== 'chat' && (
+          <div className="text-xs text-slate-300 bg-white/[0.05] border border-white/10 rounded-xl px-4 py-2.5 leading-relaxed" style={{ minHeight: '3.4rem' }}>{status}</div>
+        )}
+        {notice && stage !== 'chat' && <div className="text-xs text-amber-200 bg-amber-500/10 border border-amber-500/25 rounded-xl px-4 py-2.5">{notice}</div>}
 
         {stage === 'gate' && (
           <div className="border border-white/10 rounded-3xl p-5 sm:p-6 space-y-5 bg-[#111827]">
@@ -1174,35 +1370,46 @@ export default function stranger_chat() {
         )}
 
         {stage === 'matching' && (
-          <div className="relative text-center py-12 px-6 rounded-2xl border border-rose-500/25 bg-[#1a1020] overflow-hidden">
+          <div className="relative text-center py-10 px-6 rounded-2xl border border-rose-500/25 bg-[#1a1020] overflow-hidden">
             <div className="relative w-20 h-20 mx-auto flex items-center justify-center">
-              <div className="absolute inset-0 rounded-full bg-rose-500/15 animate-ping" />
-              <div className="relative w-14 h-14 rounded-full flex items-center justify-center text-white" style={{ background: ROSE_SOLID }}>
+              <div className={`absolute inset-0 rounded-full animate-ping ${conn === 'offline' ? 'bg-red-500/15' : 'bg-rose-500/15'}`} />
+              <div className="relative w-14 h-14 rounded-full flex items-center justify-center text-white" style={{ background: conn === 'offline' ? '#64748b' : ROSE_SOLID }}>
                 <ChatGlyph size={24} />
               </div>
             </div>
-            <p className="text-[15px] text-white mt-5 font-bold m-0">Finding someone you will like…</p>
-            <p className="text-xs text-slate-400 mt-1 m-0">Search keeps running if you open a new tab — we will notify you when found.</p>
-            <div className="inline-flex items-center gap-1.5 mt-3 px-3 py-1.5 rounded-full bg-white/[0.06] border border-white/10 text-[11px] font-semibold text-slate-200">
+            <p className="text-[15px] text-white mt-4 font-bold m-0">
+              {conn === 'offline' ? 'Connection lost' : conn === 'online' ? 'Finding someone you will like…' : 'Reconnecting…'}
+            </p>
+            <p className="text-xs text-slate-400 mt-1 m-0" style={{ minHeight: '2.6rem' }}>
+              {conn === 'offline'
+                ? 'Chat closed the moment the connection dropped. Turn your internet back on — we keep trying automatically.'
+                : conn === 'online'
+                  ? 'Search keeps running if you open a new tab — we will notify you when found.'
+                  : 'The chat closed the moment the connection dropped. Retrying automatically…'}
+            </p>
+            <div className="inline-flex items-center gap-1.5 mt-1 px-3 py-1.5 rounded-full bg-white/[0.06] border border-white/10 text-[11px] font-semibold text-slate-200">
               <BoltGlyph size={13} /> Tip: say more than “hi” — mention a song, game or city
             </div>
             <div className="flex gap-2 justify-center mt-5 flex-wrap">
-              <button onClick={connect} className="text-xs font-bold px-6 py-2.5 rounded-full text-white cursor-pointer" style={{ background: ROSE_SOLID }}>Retry</button>
+              <button onClick={retryNow} className="text-xs font-bold px-6 py-2.5 rounded-full text-white cursor-pointer" style={{ background: ROSE_SOLID }}>Retry now</button>
               <button onClick={doEnd} className="text-xs px-5 py-2.5 rounded-full bg-white/[0.06] border border-white/10 text-slate-300 cursor-pointer">Cancel</button>
             </div>
           </div>
         )}
 
         {stage === 'chat' && (
-          <div className="border border-white/10 rounded-3xl overflow-hidden flex flex-col h-[calc(100dvh-13rem)] min-h-[480px] max-h-[720px]" style={{ background: '#0b141a' }}>
+          <div className="relative border border-white/10 rounded-3xl overflow-hidden flex flex-col" style={{ background: '#0b141a', height: chatH }}>
+            {/* header — fixed height with a live connection pill */}
             <div className="h-14 px-3 flex items-center gap-2 shrink-0" style={{ background: '#1f2c34' }}>
               <div className="relative shrink-0">
-                <div className="w-9 h-9 rounded-full flex items-center justify-center text-base text-white font-bold" style={{ background: '#00a884' }}>S</div>
-                <span className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-green-500 border-2 border-black" />
+                <div className="w-9 h-9 rounded-full flex items-center justify-center text-base text-white font-bold" style={{ background: connected ? '#00a884' : '#64748b' }}>{room ? 'R' : 'S'}</div>
+                <span className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full border-2 border-black" style={{ background: connected ? '#22c55e' : conn === 'offline' ? '#ef4444' : '#f59e0b' }} />
               </div>
               <div className="min-w-0 leading-tight">
                 <div className="text-[14px] font-semibold text-white truncate">{room ? `Room ${room.id}` : 'Stranger'}</div>
-                <div className="text-[11px] text-slate-400">{room ? `${(room.members || []).length}/8 online` : 'online'}</div>
+                <div className="text-[11px] truncate" style={{ color: connected ? '#94a3b8' : '#fbbf24' }}>
+                  {connected ? (room ? `${(room.members || []).length}/8 online` : 'online · 🔒 end-to-end encrypted') : 'reconnecting…'}
+                </div>
               </div>
               <div className="ml-auto flex items-center gap-1 shrink-0">
                 {!room && <button onClick={doNext} title="Next stranger" className="h-8 px-2.5 rounded-lg text-xs font-bold text-slate-200 hover:bg-white/10 active:scale-95 transition-all">Next</button>}
@@ -1210,14 +1417,15 @@ export default function stranger_chat() {
                 <button onClick={doEnd} title="End chat" className="h-8 px-2 rounded-lg text-xs font-semibold text-slate-400 hover:text-white hover:bg-white/10 active:scale-95 transition-all">End</button>
               </div>
             </div>
-            {roomLink && room && (
-              <div className="flex items-center gap-2 px-4 py-2 border-b border-white/10 shrink-0 overflow-hidden" style={{ background: '#1f2c34' }}>
-                <span className="text-[11px] text-slate-300 truncate flex-1 min-w-0">{roomLink}</span>
+            {/* room link — one stable row, never nudges the transcript */}
+            {room && (
+              <div className="flex items-center gap-2 px-3 h-9 border-b border-white/10 shrink-0 overflow-hidden" style={{ background: '#1f2c34' }}>
+                <span className="text-[11px] text-slate-300 truncate flex-1 min-w-0">{roomLink || 'Share this link to invite up to 8 friends'}</span>
                 <button onClick={() => { try { navigator.clipboard.writeText(roomLink); setNotice('Room link copied — share it!') } catch {} }} className="text-[11px] px-2.5 py-1 rounded-full text-white font-bold shrink-0" style={{ background: '#00a884' }}>Copy</button>
               </div>
             )}
             {room && (rvOn || rvPeers.length > 0) && (
-              <div className="flex items-center gap-2 px-4 py-2 border-b border-green-500/20 shrink-0" style={{ background: '#0f2a22' }}>
+              <div className="flex items-center gap-2 px-3 h-9 border-b border-green-500/20 shrink-0" style={{ background: '#0f2a22' }}>
                 <span className="w-2 h-2 rounded-full bg-green-400 animate-pulse shrink-0" />
                 <span className="text-[11px] text-green-200 font-bold truncate flex-1 min-w-0">{rvOn ? `In voice (${rvPeers.length + 1})` : `${rvPeers.length} in voice`} — tap 📞 to {rvOn ? 'leave' : 'join'}</span>
                 {rvOn && <button onClick={toggleMute} className="text-[11px] px-2.5 py-1 rounded-full bg-white/10 text-white font-bold shrink-0">{muted ? 'Unmute' : 'Mute'}</button>}
@@ -1225,30 +1433,55 @@ export default function stranger_chat() {
               </div>
             )}
             <div ref={rvBoxRef} className="hidden" aria-hidden="true" />
-            <div ref={listRef} onScroll={onScrollList} className="flex-1 overflow-y-auto px-4 py-3 space-y-2" style={{ scrollbarGutter: 'stable' }}>
-              {msgs.length === 0 && <p className="text-xs text-slate-500 text-center pt-10">Say hi to start something beautiful. 💕</p>}
-              {msgs.map((m, i) => (
-                <div key={i} className={`flex ${m.who === 'me' ? 'justify-end' : m.who === 'sys' ? 'justify-center' : 'justify-start'}`}>
-                  {m.kind === 'text' && m.who === 'sys' && (
-                    <div className="inline-block max-w-[90%] px-3 py-1 rounded-full text-[11px] font-medium text-center text-slate-400 bg-white/[0.05] border border-white/[0.08]">
-                      {m.body}
+            {/* transcript: absolutely positioned, so typing / sticker / photo overlays never resize or shift it */}
+            <div className="relative flex-1 min-h-0">
+              <div ref={listRef} onScroll={onScrollList} className="absolute inset-0 overflow-y-auto px-3.5 py-3 space-y-2" style={{ scrollbarGutter: 'stable', overflowAnchor: 'none' }}>
+                {msgs.length === 0 && <p className="text-xs text-slate-500 text-center pt-10">Say hi to start something beautiful. 💕</p>}
+                {msgs.map((m, i) => (
+                  <div key={m.id || i} className={`flex ${m.who === 'me' ? 'justify-end' : m.who === 'sys' ? 'justify-center' : 'justify-start'}`}>
+                    {m.kind === 'text' && m.who === 'sys' && (
+                      <div className="inline-block max-w-[90%] px-3 py-1 rounded-full text-[11px] font-medium text-center text-slate-400 bg-white/[0.05] border border-white/[0.08]">
+                        {m.body}
+                      </div>
+                    )}
+                    {m.kind === 'text' && m.who !== 'sys' && (
+                      <div className={`max-w-[78%] break-words px-3 py-2 text-[14px] leading-relaxed shadow-sm ${m.who === 'me' ? 'rounded-lg rounded-tr-none text-white' : 'rounded-lg rounded-tl-none text-slate-100'}`}
+                        style={m.who === 'me' ? { background: '#005c4b' } : { background: '#1f2c34' }}>
+                        {m.body}
+                        <span className={`inline-block float-right ml-2 mt-1.5 select-none text-[10px] font-medium ${m.who === 'me' ? 'text-white/70' : 'text-slate-500'}`}>{m.at}</span>
+                      </div>
+                    )}
+                    {m.kind === 'img' && <img src={m.body} alt="shared" className="max-w-[70%] rounded-2xl border border-rose-500/20" />}
+                    {m.kind === 'audio' && <audio src={m.body} controls className="max-w-[75%] h-9" />}
+                  </div>
+                ))}
+              </div>
+              {peerAct && (
+                <div className="pointer-events-none absolute left-3 bottom-2 z-10">
+                  {peerAct.indexOf('typing') >= 0 ? (
+                    <div className="flex items-center gap-1.5 px-3.5 py-2.5 rounded-lg rounded-tl-none w-fit" style={{ background: '#1f2c34', border: '1px solid rgba(255,255,255,0.06)' }}>
+                      <span className="w-1.5 h-1.5 rounded-full bg-slate-400 animate-bounce" style={{ animationDelay: '-0.3s' }} />
+                      <span className="w-1.5 h-1.5 rounded-full bg-slate-400 animate-bounce" style={{ animationDelay: '-0.15s' }} />
+                      <span className="w-1.5 h-1.5 rounded-full bg-slate-400 animate-bounce" />
                     </div>
+                  ) : (
+                    <div className="max-w-[220px] truncate text-[11px] italic text-slate-200 bg-black/55 border border-white/10 rounded-full px-3 py-1">{peerAct}</div>
                   )}
-                  {m.kind === 'text' && m.who !== 'sys' && (
-                    <div className={`max-w-[78%] break-words px-3 py-2 text-[14px] leading-relaxed shadow-sm ${m.who === 'me' ? 'rounded-lg rounded-tr-none text-white' : 'rounded-lg rounded-tl-none text-slate-100'}`}
-                      style={m.who === 'me' ? { background: '#005c4b' } : { background: '#1f2c34' }}>
-                      {m.body}
-                      <span className={`inline-block float-right ml-2 mt-1.5 select-none text-[10px] font-medium ${m.who === 'me' ? 'text-white/70' : 'text-slate-500'}`}>{m.at}</span>
-                    </div>
-                  )}
-                  {m.kind === 'img' && <img src={m.body} alt="shared" className="max-w-[70%] rounded-2xl border border-rose-500/20" />}
-                  {m.kind === 'audio' && <audio src={m.body} controls className="max-w-[75%] h-9" />}
                 </div>
-              ))}
+              )}
+              {showJump && (
+                <button onClick={jumpToBottom} className="absolute right-3 bottom-2 z-10 flex items-center gap-1 rounded-full px-3 py-1.5 text-[11px] font-bold text-white shadow-lg" style={{ background: '#00a884' }}>
+                  ↓ {unread > 0 ? `${unread} new` : 'Latest'}
+                </button>
+              )}
             </div>
-            <div className="shrink-0" style={{ background: '#1f2c34' }}>
+            {/* composer: notices, stickers and photo preview float above it so the window never moves */}
+            <div className="relative shrink-0 z-20" style={{ background: '#1f2c34' }}>
+              {notice && (
+                <div className="absolute bottom-full left-2 right-2 mb-2 z-30 rounded-xl px-3 py-2 text-[11px] leading-snug text-amber-100 bg-[#3a2a12] border border-amber-500/30 shadow-xl">{notice}</div>
+              )}
               {showPics && (
-                <div className="flex gap-2 px-3 py-2 border-b border-white/10 overflow-x-auto" style={{ background: '#1f2c34' }}>
+                <div className="absolute bottom-full left-0 right-0 z-20 flex gap-2 px-3 py-2 border-t border-white/10 overflow-x-auto shadow-xl" style={{ background: '#1f2c34' }}>
                   {PICS.map((p) => (
                     <button key={p.n} onClick={() => { sendPic(p); setShowPics(false) }} title={'Send ' + p.n}
                       className="shrink-0 w-9 h-9 rounded-xl overflow-hidden border border-white/10 hover:border-green-500/60 hover:scale-105 active:scale-95 transition-all">
@@ -1257,21 +1490,8 @@ export default function stranger_chat() {
                   ))}
                 </div>
               )}
-              {peerAct && (
-                <div className="px-4 pt-2 flex justify-start max-w-full" style={{ background: '#1f2c34' }}>
-                  {peerAct.indexOf('typing') >= 0 ? (
-                    <div className="flex items-center gap-1.5 px-3.5 py-2.5 rounded-lg rounded-tl-none w-fit" style={{ background: '#1f2c34', border: '1px solid rgba(255,255,255,0.06)' }}>
-                      <span className="w-1.5 h-1.5 rounded-full bg-slate-400 animate-bounce" style={{ animationDelay: '-0.3s' }} />
-                      <span className="w-1.5 h-1.5 rounded-full bg-slate-400 animate-bounce" style={{ animationDelay: '-0.15s' }} />
-                      <span className="w-1.5 h-1.5 rounded-full bg-slate-400 animate-bounce" />
-                    </div>
-                  ) : (
-                    <div className="max-w-full truncate text-[11px] italic text-slate-400 bg-white/[0.05] border border-white/[0.08] rounded-full px-3 py-1">{peerAct}</div>
-                  )}
-                </div>
-              )}
               {pendingImg && (
-                <div className="mx-3 mb-1 rounded-2xl border border-rose-500/25 bg-black/40 p-3 flex flex-wrap items-center gap-3 overflow-hidden">
+                <div className="absolute bottom-full left-2 right-2 mb-2 z-20 rounded-2xl border border-rose-500/25 bg-[#101a20] p-3 flex flex-wrap items-center gap-3 shadow-2xl overflow-hidden">
                   <img src={pendingImg.url} alt="preview" className="w-14 h-14 shrink-0 rounded-xl object-cover border border-white/10" />
                   <div className="flex-1 min-w-0">
                     <div className="text-xs font-bold text-white">Send this photo?</div>
@@ -1288,13 +1508,13 @@ export default function stranger_chat() {
               <button onClick={() => setShowPics(v => !v)} title="Stickers" className={`w-9 h-9 shrink-0 flex items-center justify-center rounded-full transition-all active:scale-95 cursor-pointer ${showPics ? 'text-green-300 bg-white/10' : 'text-slate-400 hover:text-green-300 hover:bg-white/10'}`}><SmileGlyph /></button>
               <label className="w-9 h-9 shrink-0 flex items-center justify-center rounded-full text-slate-400 hover:text-green-300 hover:bg-white/10 active:scale-95 transition-all cursor-pointer" title="Send image">
                 <ImgGlyph /><input type="file" accept="image/*" className="hidden" onChange={e => { sendImage(e.target.files?.[0]); e.target.value = '' }} />
-              </label>
+</label>
               <button onClick={toggleRec} title="Voice note" className={`w-9 h-9 shrink-0 flex items-center justify-center rounded-full transition-all active:scale-95 cursor-pointer ${rec ? 'bg-green-500/20 text-green-300 animate-pulse' : 'text-slate-400 hover:text-green-300 hover:bg-white/10'}`}><MicGlyph /></button>
               {!room && <button onClick={startCall} title="Voice call" className="w-9 h-9 shrink-0 flex items-center justify-center rounded-full text-slate-400 hover:text-green-300 hover:bg-white/10 active:scale-95 transition-all cursor-pointer"><PhoneGlyph /></button>}
               {room && <button onClick={rvToggle} title={rvOn ? 'Leave group voice' : 'Join group voice'} className={`w-9 h-9 shrink-0 flex items-center justify-center rounded-full active:scale-95 transition-all cursor-pointer ${rvOn ? 'bg-green-500/25 text-green-300 animate-pulse' : 'text-slate-400 hover:text-green-300 hover:bg-white/10'}`}><PhoneGlyph /></button>}
-              <input value={draft} onChange={e => onDraftChange(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') sendText() }}
-                placeholder="Message" className="flex-1 min-w-0 rounded-full px-4 py-2.5 text-base sm:text-sm text-white outline-none placeholder:text-slate-500 focus:border-green-500/50 transition-all" style={{ background: '#2a3942', border: '1px solid rgba(255,255,255,0.06)' }} />
-              <button onClick={sendText} title="Send" className="w-9 h-9 shrink-0 rounded-full flex items-center justify-center text-white shadow-md hover:scale-105 active:scale-95 transition-transform text-base" style={{ background: '#00a884' }}>➤</button>
+              <input value={draft} onChange={e => onDraftChange(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') sendText() }} disabled={!connected}
+                placeholder={connected ? 'Message' : 'Reconnecting…'} className="flex-1 min-w-0 rounded-full px-4 py-2.5 text-base sm:text-sm text-white outline-none placeholder:text-slate-500 focus:border-green-500/50 transition-all disabled:opacity-60" style={{ background: '#2a3942', border: '1px solid rgba(255,255,255,0.06)' }} />
+              <button onClick={sendText} title="Send" disabled={!connected} className="w-9 h-9 shrink-0 rounded-full flex items-center justify-center text-white shadow-md hover:scale-105 active:scale-95 transition-transform text-base disabled:opacity-50">➤</button>
               </div>
             </div>
           </div>
