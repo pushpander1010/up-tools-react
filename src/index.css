@@ -163,6 +163,11 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
   .ut-cover, .ut-cover img { animation: none !important; }
 }
 
+/* Auto AdSense units measured at 412px on mobile; reserve before the ad loads. */
+@media (max-width: 767px) {
+  .responsive-auto-ad { min-height: 412px !important; }
+}
+
 /* Scrollbar */
 ::-webkit-scrollbar { width: 6px; height: 6px; }
 ::-webkit-scrollbar-track { background: transparent; }

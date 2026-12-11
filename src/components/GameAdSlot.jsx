@@ -83,7 +83,7 @@ export default function GameAdSlot({ slot = '8865234201', format = 'auto', class
   const reserved = format === 'horizontal' ? 90 : 250
   return (
     <div
-      className={`w-full overflow-hidden text-center ${className}`}
+      className={`w-full overflow-hidden text-center ${format === 'auto' ? 'responsive-auto-ad' : ''} ${className}`}
       style={{ minHeight: reserved + 'px' }}
     >
       <ins
