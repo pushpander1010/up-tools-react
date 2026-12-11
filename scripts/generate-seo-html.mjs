@@ -498,6 +498,7 @@ function buildHtml(slug, title, desc, opts = {}) {
   const escH = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
   let hubBody = `        <h1>${escH(opts.noscriptTitle || title)}</h1>
         <p>${escH(desc)}</p>`
+  if (opts.extraHtml) hubBody += `\n        ${opts.extraHtml}`
   if (opts.noscriptLinks && opts.noscriptLinks.length) {
     hubBody += `\n        <h2>Browse Included Tools &amp; Guides</h2>\n        <ul>`
     for (const [href, label] of opts.noscriptLinks) hubBody += `\n          <li><a href="${href}">${escH(label)}</a></li>`
@@ -549,8 +550,10 @@ buildHtml('aiforrich','AIFORRICH - Algo Trading, Pine Script & Crypto Trading Gu
     })
 }
 
-buildHtml('about','About UpTools - Privacy-First Free Web Tools','UpTools is a fast, privacy-first collection of 570+ free web tools and 50+ games. Calculate tax, GST, EMI and SIP; convert currency; validate PAN; format JSON; and more — no logins, instant results.')
-buildHtml('privacy-policy','Privacy Policy — Client-Side Data & Cookie Policy','Read the UpTools Privacy Policy. Learn how our 600+ free online calculators, converters, AI tools, and games process data locally in your browser with no sign-up.')
+buildHtml('about','About UpTools — Free Web Tools & Games','Learn how UpTools provides 570+ free web tools and 50+ games, how browser and server-backed features handle data, and how to report corrections.', {
+  extraHtml: '<section id="editorial-policy"><h2>Editorial policy</h2><p>UpTools Editorial publishes practical guides and interactive tools. Articles provide general information, not financial, legal, medical, or professional advice. Check current official sources before acting on time-sensitive information.</p><p>We distinguish local browser processing from server-backed features and do not fabricate expert reviews, citations, or user results. Report an error through the <a href="/contact/">contact page</a> so it can be corrected.</p></section>'
+})
+buildHtml('privacy-policy','Privacy Policy — Browser Data, Servers & Cookies','Read how UpTools browser-based and server-backed features process data, how drafts remain on your device, and how cookies and advertising work.')
 buildHtml('learning','Learning — DSA & AI Guides with Animations','Learn DSA and AI on UpTools — algorithms explained with step-by-step animations, practice questions and interview prep tips. Start with Quickselect.', { itemList: { '@context': 'https://schema.org', '@type': 'ItemList', name: 'UpTools Learning Tracks', itemListElement: [{ '@type': 'ListItem', position: 1, name: 'DSA', url: SITE + '/learning/dsa/' }, { '@type': 'ListItem', position: 2, name: 'AI', url: SITE + '/learning/ai/' }] }, noscriptLinks: [['/learning/dsa/', 'DSA — Algorithms Explained with Animation'], ['/learning/ai/', 'AI — Plain-English Guides'], ['/learning/ai/how-ai-works/', 'How AI Actually Works in Plain English with Animation'], ['/learning/dsa/quickselect/', 'Quickselect Algorithm Explained with Animation']], noscriptTitle: 'UpTools Learning Tracks' })
 buildHtml('learning/dsa','DSA Algorithms Explained with Animation','Master DSA with live animations — Quickselect and more. Each algorithm: visual walkthrough, code in Python & JavaScript, practice questions and interview tips.', { itemList: { '@context': 'https://schema.org', '@type': 'ItemList', name: 'DSA Algorithms Explained with Animation', itemListElement: [{ '@type': 'ListItem', position: 1, name: 'Quickselect Algorithm', url: SITE + '/learning/dsa/quickselect/' }] }, noscriptLinks: [['/learning/dsa/quickselect/', 'Quickselect Algorithm Explained with Animation (Kth Smallest in O(n))']], noscriptTitle: 'DSA Algorithms Explained with Animation' })
 {
