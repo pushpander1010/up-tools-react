@@ -92,16 +92,16 @@ export default function currency_converter() {
     >
       <div className="max-w-lg mx-auto space-y-6" ref={resultRef}>
         <div className="bg-white/[0.06] border border-white/[0.08] rounded-2xl p-5">
-          <label className="block text-sm font-semibold text-slate-300 mb-2">Amount</label>
-          <input className="w-full bg-white/[0.04] border border-white/[0.1] rounded-xl px-4 py-3 text-lg text-white font-mono focus:outline-none focus:border-indigo-500/50"
+          <label htmlFor="currency-amount" className="block text-sm font-semibold text-slate-300 mb-2">Amount</label>
+          <input id="currency-amount" className="w-full bg-white/[0.04] border border-white/[0.1] rounded-xl px-4 py-3 text-lg text-white font-mono focus:outline-none focus:border-indigo-500/50"
             type="number" value={amount} onChange={e => setAmount(e.target.value)} min="0" step="any"
           />
         </div>
 
         <div className="grid grid-cols-[1fr,auto,1fr] gap-3 items-end">
           <div>
-            <label className="block text-sm font-semibold text-slate-300 mb-2">From</label>
-            <select className="w-full bg-white/[0.04] border border-white/[0.1] rounded-xl px-3 py-3 text-sm text-white focus:outline-none focus:border-indigo-500/50"
+            <label htmlFor="currency-from" className="block text-sm font-semibold text-slate-300 mb-2">From</label>
+            <select id="currency-from" className="w-full bg-white/[0.04] border border-white/[0.1] rounded-xl px-3 py-3 text-sm text-white focus:outline-none focus:border-indigo-500/50"
               value={from} onChange={e => setFrom(e.target.value)}>
               {CURRENCIES.map(c => (
                 <option key={c.code} value={c.code}>{c.flag} {c.code} - {c.name}</option>
@@ -112,8 +112,8 @@ export default function currency_converter() {
           <button className="glow-btn text-lg px-3 py-3 rounded-xl mt-6" onClick={swap} title="Swap currencies">⇄</button>
 
           <div>
-            <label className="block text-sm font-semibold text-slate-300 mb-2">To</label>
-            <select className="w-full bg-white/[0.04] border border-white/[0.1] rounded-xl px-3 py-3 text-sm text-white focus:outline-none focus:border-indigo-500/50"
+            <label htmlFor="currency-to" className="block text-sm font-semibold text-slate-300 mb-2">To</label>
+            <select id="currency-to" className="w-full bg-white/[0.04] border border-white/[0.1] rounded-xl px-3 py-3 text-sm text-white focus:outline-none focus:border-indigo-500/50"
               value={to} onChange={e => setTo(e.target.value)}>
               {CURRENCIES.map(c => (
                 <option key={c.code} value={c.code}>{c.flag} {c.code} - {c.name}</option>

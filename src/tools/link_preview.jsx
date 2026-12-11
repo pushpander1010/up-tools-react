@@ -51,7 +51,7 @@ export default function link_preview() {
   return (
     <ToolLayout
       title="Link Preview"
-      desc="Link Preview - extract title, description, image, and favicon from any URL. Preview how a link will, online free. Free online, no sign-up. Works on any device."
+      desc="Preview any URL's title, description, image, and favicon exactly as it will appear."
       icon="🔗" iconBg="rgba(14,165,233,0.08)"
       category="marketing" slug="link-preview"
       faq={[

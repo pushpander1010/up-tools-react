@@ -58,7 +58,7 @@ export default function stamp_duty_calculator() {
   return (
     <ToolLayout
       title="UK Stamp Duty Calculator"
-      desc="UK Stamp Duty Calculator - calculate Stamp Duty Land Tax (SDLT) on residential, online free. Free online, instant results. No sign-up, works on mobile."
+      desc="Estimate UK Stamp Duty Land Tax on residential property purchases by price band."
       icon="🏠" iconBg="rgba(99,102,241,0.08)"
       category="finance" slug="stamp-duty-calculator"
       faq={[

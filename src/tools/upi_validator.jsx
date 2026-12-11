@@ -85,7 +85,7 @@ export default function upi_validator() {
   return (
     <ToolLayout
       title="UPI Validator"
-      desc="UPI Validator - validate Indian UPI IDs. Check format, username, and verify bank domain against, online free. Free online, instant results. No login needed."
+      desc="Validate any Indian UPI ID by checking its format, username rules and bank handle domain."
       icon="💳" iconBg="rgba(34,197,94,0.08)"
       category="finance" slug="upi-validator"
       faq={[

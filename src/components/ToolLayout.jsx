@@ -6,6 +6,7 @@ import FAQ from './FAQ'
 import HowItWorks from './HowItWorks'
 import GameAdSlot from './GameAdSlot'
 import { AD_SLOTS } from '../config/ads'
+import { withoutBoilerplateFaqs } from '../data/faq-quality.mjs'
 
 const CATEGORY_LABELS = {
   finance: 'Finance & Investing',
@@ -77,16 +78,53 @@ export default function ToolLayout({
 
   const catLabel = CATEGORY_LABELS[category] || (isGame ? 'Browser Games' : 'Online Utility')
 
-  const schemaHasFaq = schema && JSON.stringify(schema).includes('FAQPage')
-  const faqSchema = !schemaHasFaq && faq.length > 0 ? {
+  const schemaText = schema ? JSON.stringify(schema) : ''
+  const schemaHasFaq = schemaText.includes('FAQPage')
+  const visibleFaqs = withoutBoilerplateFaqs(faq)
+  const faqSchema = !schemaHasFaq && visibleFaqs.length > 0 ? {
     '@context': 'https://schema.org',
     '@type': 'FAQPage',
-    mainEntity: faq.map(p => ({
+    mainEntity: visibleFaqs.map(p => ({
       '@type': 'Question',
       name: p.q,
       acceptedAnswer: { '@type': 'Answer', text: p.a },
     })),
   } : null
+  const appSchema = !/(SoftwareApplication|WebApplication|VideoGame)/.test(schemaText) ? {
+    '@context': 'https://schema.org',
+    '@type': isGame ? 'VideoGame' : 'SoftwareApplication',
+    name: title,
+    description: desc,
+    url: canonicalUrl,
+    applicationCategory: category || 'UtilitiesApplication',
+    operatingSystem: 'Web',
+    offers: { '@type': 'Offer', price: '0', priceCurrency: 'INR' },
+  } : null
+  const howToSchema = howItWorks.length > 0 && !schemaText.includes('HowTo') ? {
+    '@context': 'https://schema.org',
+    '@type': 'HowTo',
+    name: `How to use ${title}`,
+    description: `Step-by-step instructions for ${title} on UpTools.`,
+    step: howItWorks.map((text, i) => ({ '@type': 'HowToStep', position: i + 1, name: `Step ${i + 1}`, text })),
+  } : null
+  const breadcrumbSchema = !schemaText.includes('BreadcrumbList') ? (() => {
+    const parts = path.split('/')
+    const section = parts.length > 1 ? parts[0] : null
+    const sectionName = section === 'hncker' ? 'HNCKER'
+      : section === 'hackolution' ? 'HACKOLUTION'
+      : section === 'aiforrich' ? 'AIFORRICH'
+      : section === 'aimakerich' ? 'AIMakeRich'
+      : section === 'games' ? 'Games'
+      : null
+    const items = [
+      { '@type': 'ListItem', position: 1, name: 'Home', item: 'https://www.uptools.in/' },
+      ...(section
+        ? [{ '@type': 'ListItem', position: 2, name: sectionName, item: `https://www.uptools.in/${section}/` }]
+        : [{ '@type': 'ListItem', position: 2, name: 'All Tools', item: 'https://www.uptools.in/all-tools/' }]),
+      { '@type': 'ListItem', position: 3, name: title, item: canonicalUrl },
+    ]
+    return { '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: items }
+  })() : null
 
   return (
     <>
@@ -107,30 +145,10 @@ export default function ToolLayout({
         <meta name="twitter:title" content={`${title} | UpTools`} />
         <meta name="twitter:description" content={desc} />
         {schema && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(schema) }} />}
+        {appSchema && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(appSchema) }} />}
         {faqSchema && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(faqSchema) }} />}
-        <script
-          type="application/ld+json"
-          dangerouslySetInnerHTML={{
-            __html: JSON.stringify((() => {
-              const parts = path.split('/')
-              const section = parts.length > 1 ? parts[0] : null
-              const sectionName = section === 'hncker' ? 'HNCKER'
-                : section === 'hackolution' ? 'HACKOLUTION'
-                : section === 'aiforrich' ? 'AIFORRICH'
-                : section === 'aimakerich' ? 'AIMakeRich'
-                : section === 'games' ? 'Games'
-                : section ? section.charAt(0).toUpperCase() + section.slice(1) : null
-              const items = [
-                { '@type': 'ListItem', position: 1, name: 'Home', item: 'https://www.uptools.in/' },
-                ...(section
-                  ? [{ '@type': 'ListItem', position: 2, name: sectionName, item: `https://www.uptools.in/${section}/` }]
-                  : [{ '@type': 'ListItem', position: 2, name: 'All Tools', item: 'https://www.uptools.in/all-tools/' }]),
-                { '@type': 'ListItem', position: 3, name: title, item: canonicalUrl },
-              ]
-              return { '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: items }
-            })()),
-          }}
-        />
+        {howToSchema && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(howToSchema) }} />}
+        {breadcrumbSchema && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbSchema) }} />}
       </Helmet>
 
       {!hideHeader && (
@@ -219,9 +237,6 @@ export default function ToolLayout({
                     <span className="px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-emerald-500/10 border border-emerald-500/25 text-emerald-300">
                       ✓ 100% Free · No Sign-up
                     </span>
-                    <span className="hidden md:inline-flex px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-white/[0.04] border border-white/[0.08] text-slate-300">
-                      🔒 Runs Locally in Browser
-                    </span>
                   </div>
                   <h1 className="text-2xl sm:text-3xl font-extrabold text-white m-0 tracking-tight leading-tight">
                     {title}
@@ -243,7 +258,7 @@ export default function ToolLayout({
       )}
 
       {!hideHeader && howItWorks.length > 0 && <HowItWorks steps={howItWorks} title={title} />}
-      {!hideHeader && faq.length > 0 && <FAQ questions={faq} title={title} />}
+      {!hideHeader && visibleFaqs.length > 0 && <FAQ questions={visibleFaqs} title={title} />}
 
       {showAds && (
         <GameAdSlot key="tool-belowcontent" slot={AD_SLOTS.toolBelowContent} format="horizontal" className="my-6" />

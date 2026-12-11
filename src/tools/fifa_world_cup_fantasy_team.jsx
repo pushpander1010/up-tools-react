@@ -113,7 +113,7 @@ export default function fifa_world_cup_fantasy_team() {
   return (
     <ToolLayout
       title="FIFA World Cup 2026 Fantasy Team Builder"
-      desc="FIFA World Cup 2026 Fantasy Team Builder - build your dream starting XI from 40+ real World Cup, online free. Free online, no sign-up. Works on any device."
+      desc="Build your dream FIFA World Cup 2026 starting XI by picking players within a squad budget."
       icon="⚽" iconBg="rgba(34,197,94,0.08)"
       category="sports" slug="fifa-world-cup-fantasy-team"
       faq={[

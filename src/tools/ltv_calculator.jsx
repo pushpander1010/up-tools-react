@@ -106,7 +106,7 @@ export default function ltv_calculator() {
   return (
     <ToolLayout
       title="LTV Calculator"
-      desc="LTV Calculator - calculate Loan-to-Value ratio, equity, and PMI requirement, online free. Free online, instant results. No sign-up, works on mobile."
+      desc="Calculate loan-to-value ratio, homeowner equity and PMI requirements from loan and value inputs."
       icon="🏠" iconBg="rgba(245,158,11,0.08)"
       category="finance" slug="ltv-calculator"
       faq={[

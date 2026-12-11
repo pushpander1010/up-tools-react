@@ -29,7 +29,7 @@ export default function break_even_calculator() {
   return (
     <ToolLayout
       title="Break-Even Calculator"
-      desc="Break-Even Calculator - find the sales volume and revenue needed to cover costs., online free. Free online, instant results. No sign-up, works on mobile."
+      desc="Find the sales volume and revenue your business needs to cover fixed and variable costs."
       icon="📊" iconBg="rgba(99,102,241,0.08)"
       category="finance" slug="break-even-calculator"
       faq={[

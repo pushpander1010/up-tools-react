@@ -41,7 +41,7 @@ export default function nps_calculator() {
   return (
     <ToolLayout
       title="NPS Calculator"
-      desc="NPS Calculator - calculate NPS (National Pension Scheme) retirement corpus, monthly, online free. Free online, instant results. No sign-up, works on mobile."
+      desc="Estimate your NPS retirement corpus, monthly pension and total contributions from your salary and age."
       icon="🏗️" iconBg="rgba(34,197,94,0.08)"
       category="finance" slug="nps-calculator"
       faq={[

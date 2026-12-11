@@ -46,7 +46,7 @@ export default function country_facts() {
   return (
     <ToolLayout
       title="Country Facts"
-      desc="Country Facts - get detailed facts about any country: capital, population, area, currency,, online free. Free online, no sign-up. Works on any device."
+      desc="Look up any country's capital, population, area, currency and more by name or country code."
       icon="🌍" iconBg="rgba(16,185,129,0.08)"
       category="education" slug="country-facts"
       faq={[

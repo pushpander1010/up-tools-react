@@ -79,7 +79,7 @@ export default function ipl_fantasy_calculator() {
   return (
     <ToolLayout
       title="IPL Fantasy Points Calculator"
-      desc="IPL Fantasy Points Calculator - calculate IPL fantasy cricket points for Dream11,, online free. Free online, instant results. No sign-up, works on mobile."
+      desc="Score IPL fantasy cricket points for Dream11 lineups from batting, bowling and fielding stats."
       icon="⭐" iconBg="rgba(234,179,8,0.08)"
       category="sports" slug="ipl-fantasy-calculator"
       faq={[

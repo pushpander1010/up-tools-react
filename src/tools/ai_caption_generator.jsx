@@ -55,7 +55,7 @@ Caption 2:
   return (
     <ToolLayout
       title="AI Caption Generator"
-      desc="AI Caption Generator - generate engaging social media captions for Instagram, Facebook, LinkedIn, online free. Free online, no sign-up. Works on any device."
+      desc="Generate engaging social media captions for Instagram, Facebook and LinkedIn from one prompt."
       icon="📸" iconBg="rgba(236,72,153,0.08)"
       category="ai" slug="ai-caption-generator"
       faq={[

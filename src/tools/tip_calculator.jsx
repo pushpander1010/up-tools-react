@@ -25,7 +25,7 @@ export default function tip_calculator() {
   return (
     <ToolLayout
       title="Tip Calculator"
-      desc="Tip Calculator - calculate tip amount, total bill, and per-person split instantly, online free. Free online, instant results. No sign-up, works on mobile."
+      desc="Calculate tip amounts, total bills, and per-person splits for any group size instantly."
       icon="💰" iconBg="rgba(245,158,11,0.08)"
       category="finance" slug="tip-calculator"
       faq={[

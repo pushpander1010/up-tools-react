@@ -106,7 +106,7 @@ export default function career_aptitude_quiz() {
   return (
     <ToolLayout
       title="Career Aptitude Quiz After 12th"
-      desc="Career Aptitude Quiz After 12th - answer 8 quick questions to discover the best career path,, online free. Free online, no sign-up. Works on any device."
+      desc="Answer 8 quick questions to discover career paths matched to your aptitude and interests."
       icon="🎯" iconBg="rgba(99,102,241,0.08)"
       category="study" slug="career-aptitude-quiz"
       faq={[

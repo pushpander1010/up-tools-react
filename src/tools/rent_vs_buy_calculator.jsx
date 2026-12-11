@@ -78,7 +78,7 @@ export default function rent_vs_buy_calculator() {
   return (
     <ToolLayout
       title="Rent vs Buy Calculator"
-      desc="Rent vs Buy Calculator - compare the true cost of renting vs buying a home over time., online free. Free online, instant results. No sign-up, works on mobile."
+      desc="Compare the true long-term cost of renting versus buying a home side by side clearly."
       icon="🏠" iconBg="rgba(99,102,241,0.08)"
       category="finance" slug="rent-vs-buy-calculator"
       faq={[

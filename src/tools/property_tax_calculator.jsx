@@ -30,7 +30,7 @@ export default function property_tax_calculator() {
   return (
     <ToolLayout
       title="Property Tax Calculator"
-      desc="Property Tax Calculator - calculate annual property taxes based on your home value and, online free. Free online, instant results. No sign-up, works on mobile."
+      desc="Estimate annual property taxes from home value, local tax rate and applicable exemptions."
       icon="🏡" iconBg="rgba(34,197,94,0.08)"
       category="finance" slug="property-tax-calculator"
       faq={[

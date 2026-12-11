@@ -73,7 +73,7 @@ export default function fifa_world_cup_schedule() {
   return (
     <ToolLayout
       title="FIFA World Cup 2026 Full Schedule"
-      desc="FIFA World Cup 2026 Full Schedule - complete FIFA World Cup 2026 schedule with all 104 matches,, online free. Free online, no sign-up. Works on any device."
+      desc="Browse the full FIFA World Cup 2026 schedule with all 104 matches across group and knockout stages."
       icon="⚽" iconBg="rgba(59,130,246,0.08)"
       category="fifa" slug="fifa-world-cup-schedule"
       faq={[

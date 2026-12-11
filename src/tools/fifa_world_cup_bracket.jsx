@@ -63,7 +63,7 @@ export default function fifa_world_cup_bracket() {
   return (
     <ToolLayout
       title="FIFA World Cup 2026 Knockout Bracket"
-      desc="FIFA World Cup 2026 Knockout Bracket - predict knockout stage winners from Round of 32 to the, online free. Free online, no sign-up. Works on any device."
+      desc="Predict every FIFA World Cup 2026 knockout winner from the Round of 32 through to the final."
       icon="🏆" iconBg="rgba(234,179,8,0.08)"
       category="fifa" slug="fifa-world-cup-bracket"
       faq={[

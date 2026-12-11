@@ -75,7 +75,7 @@ Make it persuasive, benefit-focused (not just feature-focused), and ready to pub
   return (
     <ToolLayout
       title="AI Product Description Generator"
-      desc="AI Product Description Generator - write conversion-optimized product descriptions for Amazon,, online free. Free online, no sign-up. Works on any device."
+      desc="Write conversion-focused product descriptions tailored for Amazon, Shopify, Flipkart and Etsy."
       icon="📦" iconBg="rgba(168,85,247,0.08)"
       category="ai" slug="ai-product-description"
       faq={[

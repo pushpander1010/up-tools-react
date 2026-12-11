@@ -108,7 +108,7 @@ export default function crypto_portfolio() {
   return (
     <ToolLayout
       title="Crypto Portfolio Tracker"
-      desc="Crypto Portfolio Tracker - track your cryptocurrency portfolio with live prices. Add coins, set, online free. Free online, no sign-up. Works on any device."
+      desc="Track your crypto holdings with live CoinGecko prices, quantities and total portfolio value in your currency."
       icon="🪙" iconBg="rgba(245,158,11,0.08)"
       category="finance" slug="crypto-portfolio"
       faq={[

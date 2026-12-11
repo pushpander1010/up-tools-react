@@ -128,7 +128,7 @@ export default function tennis_score_tracker() {
   return (
     <ToolLayout
       title="Tennis Score Tracker"
-      desc="Tennis Score Tracker - track live tennis match scores, sets, games, and points in real time., online free. Free online, no sign-up. Works on any device."
+      desc="Track a live tennis match score point by point, with sets, games, serve and match history."
       icon="🎾" iconBg="rgba(34,197,94,0.08)"
       category="sports" slug="tennis-score-tracker"
       faq={[

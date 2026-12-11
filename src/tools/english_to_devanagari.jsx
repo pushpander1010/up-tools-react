@@ -82,7 +82,7 @@ export default function english_to_devanagari() {
   return (
     <ToolLayout
       title="English → Devanagari Converter"
-      desc="English → Devanagari Converter - convert English (Roman) text to Devanagari (Hindi) script, online free. Free online, instant results. No sign-up needed."
+      desc="Convert Roman-script English text into Devanagari script instantly as you type it."
       icon="🔤" iconBg="rgba(234,179,8,0.08)"
       category="converter" slug="english-to-devanagari"
       faq={[

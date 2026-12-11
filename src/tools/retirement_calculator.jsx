@@ -53,7 +53,7 @@ export default function retirement_calculator() {
   return (
     <ToolLayout
       title="Retirement Calculator"
-      desc="Retirement Calculator - calculate when you can retire based on your savings, income, online free. Free online, instant results. No sign-up, works on mobile."
+      desc="Estimate your retirement age from savings, contributions, returns, inflation and Social Security income."
       icon="🏖️" iconBg="rgba(14,165,233,0.08)"
       category="finance" slug="retirement-calculator"
       faq={[

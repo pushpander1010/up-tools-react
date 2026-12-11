@@ -50,7 +50,7 @@ export default function amortization_calculator() {
   return (
     <ToolLayout
       title="Amortization Calculator"
-      desc="Amortization Calculator - calculate monthly payments, total interest, and view full, online free. Free online, instant results. No sign-up, works on mobile."
+      desc="Calculate monthly loan payments with a full amortization schedule of interest and balance."
       icon="🏦" iconBg="rgba(245,158,11,0.08)"
       category="finance" slug="amortization-calculator"
       faq={[

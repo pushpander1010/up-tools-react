@@ -60,7 +60,7 @@ export default function refinance_calculator() {
   return (
     <ToolLayout
       title="Refinance Calculator"
-      desc="Refinance Calculator - calculate if refinancing your mortgage saves you money. See, online free. Free online, instant results. No sign-up, works on mobile."
+      desc="Check whether refinancing your mortgage lowers your monthly payment and total interest over the loan term."
       icon="🔄" iconBg="rgba(34,197,94,0.08)"
       category="finance" slug="refinance-calculator"
       faq={[

@@ -62,7 +62,7 @@ export default function epf_calculator() {
   return (
     <ToolLayout
       title="EPF Calculator"
-      desc="EPF Calculator - calculate EPF maturity amount with employee & employer contributions., online free. Free online, instant results. No sign-up, works on mobile."
+      desc="Estimate your EPF maturity amount from employee and employer contributions plus interest earned."
       icon="🏦" iconBg="rgba(245,158,11,0.08)"
       category="finance" slug="epf-calculator"
       faq={[

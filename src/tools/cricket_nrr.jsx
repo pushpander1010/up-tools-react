@@ -41,7 +41,7 @@ export default function cricket_nrr() {
   return (
     <ToolLayout
       title="Cricket Net Run Rate (NRR) Calculator"
-      desc="Cricket Net Run Rate (NRR) Calculator - calculate net run rate for tournament, online free. Free online, instant results. No sign-up, works on mobile."
+      desc="Calculate cricket net run rate for tournaments from runs scored, overs faced and overs bowled."
       icon="🧮" iconBg="rgba(59,130,246,0.08)"
       category="cricket" slug="cricket-nrr"
       faq={[

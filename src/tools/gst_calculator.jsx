@@ -88,7 +88,7 @@ export default function gst_calculator() {
   return (
     <ToolLayout
       title="GST Calculator India"
-      desc="GST Calculator India - calculate GST instantly for 5%, 12%, 18%, 28% rates. Get base, online free. Free online, instant results. No sign-up, works on mobile."
+      desc="Calculate Indian GST instantly for 5%, 12%, 18% and 28% slabs with base price and tax breakup."
       icon="🧮" iconBg="rgba(16,185,129,0.08)"
       category="tax" slug="gst-calculator"
       faq={[

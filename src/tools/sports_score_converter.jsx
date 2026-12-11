@@ -56,7 +56,7 @@ export default function sports_score_converter() {
   return (
     <ToolLayout
       title="Sports Score Converter"
-      desc="Sports Score Converter - convert scores between different sports formats and scoring systems, online free. Free online, instant results. No sign-up needed."
+      desc="Convert scores between popular sports formats and scoring systems with instant equivalents."
       icon="⚽" iconBg="rgba(34,197,94,0.08)"
       category="utility" slug="sports-score-converter"
       faq={[

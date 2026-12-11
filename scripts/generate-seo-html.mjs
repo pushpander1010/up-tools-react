@@ -1,6 +1,8 @@
 import { readFileSync, writeFileSync, readdirSync, existsSync, mkdirSync } from 'fs'
 import { join, dirname } from 'path'
 import { fileURLToPath } from 'url'
+import { relatedBlogs } from '../src/data/blog-links.mjs'
+import { withoutBoilerplateFaqs } from '../src/data/faq-quality.mjs'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const dist = join(__dirname, '..', 'dist')
@@ -30,7 +32,7 @@ function extractFaq(content) {
 function hasFaqPageSchema(content) { return /["']@type["']\s*:\s*["']FAQPage["']/.test(content) }
 function faqJsonLd(pairs) {
   const mainEntity = pairs.map(p => ({ '@type':'Question', name:p.q, acceptedAnswer:{'@type':'Answer', text:p.a}}))
-  return `<script type="application/ld+json">${JSON.stringify({ '@context':'https://schema.org','@type':'FAQPage', mainEntity})}</script>`
+  return `<script type="application/ld+json" data-prerender-schema="true">${JSON.stringify({ '@context':'https://schema.org','@type':'FAQPage', mainEntity})}</script>`
 }
 function breadcrumbJsonLd(slug, title) {
   const parts = slug.split('/')
@@ -41,7 +43,7 @@ function breadcrumbJsonLd(slug, title) {
     ...(section?[{ '@type':'ListItem', position:2, name:sectionName, item: SITE+'/'+section+'/' }]:[]),
     { '@type':'ListItem', position:section?3:2, name:title, item: SITE+'/'+slug+'/' },
   ]
-  return `<script type="application/ld+json">${JSON.stringify({ '@context':'https://schema.org','@type':'BreadcrumbList', itemListElement:items })}</script>`
+  return `<script type="application/ld+json" data-prerender-schema="true">${JSON.stringify({ '@context':'https://schema.org','@type':'BreadcrumbList', itemListElement:items })}</script>`
 }
 
 // howItWorks strings — handles 'Toggle "quoted" text' correctly (mixed quotes)
@@ -72,12 +74,11 @@ function howToJsonLd(title, steps, slug) {
   const data = {
     '@context': 'https://schema.org',
     '@type': 'HowTo',
-    name: 'How to play ' + title,
+    name: 'How to use ' + title,
     description: 'Step-by-step instructions for ' + title + ' on UpTools.',
-    totalTime: 'PT2M',
     step: steps.map((s, i) => ({ '@type': 'HowToStep', position: i + 1, name: 'Step ' + (i + 1), text: s })),
   }
-  return '<script type="application/ld+json">' + JSON.stringify(data) + '</script>'
+  return '<script type="application/ld+json" data-prerender-schema="true">' + JSON.stringify(data) + '</script>'
 }
 
 function softwareJsonLd(title, desc, slug, category, appType = 'SoftwareApplication') {
@@ -91,7 +92,7 @@ function softwareJsonLd(title, desc, slug, category, appType = 'SoftwareApplicat
     operatingSystem: 'Web',
     offers: { '@type':'Offer', price:'0', priceCurrency:'INR' }
   }
-  return `<script type="application/ld+json">${JSON.stringify(schema)}</script>`
+  return `<script type="application/ld+json" data-prerender-schema="true">${JSON.stringify(schema)}</script>`
 }
 function hasSoftwareSchema(content){ return /["']@type["']\s*:\s*["']SoftwareApplication["']/.test(content) }
 
@@ -108,28 +109,31 @@ function ogImageForSlug(slug){
 
 const toolFiles = readdirSync(toolsDir).filter(f=>f.endsWith('.jsx')||f.endsWith('.tsx'))
 const template = readFileSync(join(dist,'index.html'),'utf-8')
-const SKIP_SLUGS = new Set(['games','hncker','hackolution','hackolution/apps','aimakerich','aiforrich','privacy-policy'])
+const SKIP_SLUGS = new Set([
+  'games', 'hncker', 'hackolution', 'hackolution/apps', 'aimakerich', 'aiforrich', 'privacy-policy',
+  // Consolidated duplicates; public/_redirects sends these to one canonical page.
+  'random-password-generator', 'facebook-video-downloader-hd', 'calorie-intake-calculator',
+  'character-counter', 'home-loan-prepayment-calculator', 'chat-export-analyzer', 'regex-tester',
+])
 
 function injectRootSeo(html, innerHtml) {
-  // Per-page guide text lives in its OWN container after #root, so React mounting the
-  // app does not wipe it: crawlers and users both keep the copy. #root keeps a
-  // min-height so the app appearing does not shove the guide down (CLS).
-  // The guide's heading is demoted to h2: the app supplies the page h1.
-  // Keep the page's own <h1> in the static guide: crawlers that do not run JS still get
-  // a real page headline. The React app renders its own h1 too, which Google handles.
-  const body = String(innerHtml).replace(/^\s*<h1>/i, '<h1 class="sg-title">')
-  const css = `<style>.seo-guide{max-width:860px;margin:0 auto;padding:8px 18px 40px;color:#cbd5e1;font-size:15px;line-height:1.7}` +
-    `.seo-guide h2{color:#f1f5f9;font-size:20px;margin:26px 0 8px}` +
-    `.seo-guide a{color:#a5b4fc;text-decoration:underline}` +
-    `.seo-guide ul,.seo-guide ol{padding-left:20px;margin:8px 0}` +
-    `.seo-guide li{margin:4px 0}.seo-guide dt{color:#f1f5f9;font-weight:600;margin-top:10px}` +
-    `.seo-guide .sg-title{font-size:22px}</style>`
-  const block = `${css}\n    <div id="root" style="min-height:60vh"></div>\n    <div id="seo-guide" class="seo-guide">\n${body}\n    </div>`
+  // Prerender only real page content. React replaces this block on mount, so users
+  // and rendered crawlers see one H1/FAQ set rather than a second injected guide.
+  const body = String(innerHtml).replace(/^\s*<h1>/i, '<h1 class="sp-title">')
+  const css = `<style>.seo-prerender{max-width:860px;margin:0 auto;padding:24px 18px;color:#cbd5e1;font-size:15px;line-height:1.7}` +
+    `.seo-prerender h1,.seo-prerender h2{color:#f1f5f9;line-height:1.25}` +
+    `.seo-prerender h1{font-size:26px}.seo-prerender h2{font-size:20px;margin:26px 0 8px}` +
+    `.seo-prerender a{color:#a5b4fc;text-decoration:underline}` +
+    `.seo-prerender ul,.seo-prerender ol{padding-left:20px;margin:8px 0}` +
+    `.seo-prerender li{margin:4px 0}.seo-prerender dt{color:#f1f5f9;font-weight:600;margin-top:10px}</style>`
+  const block = `${css}\n    <div id="root"><div class="seo-prerender">\n${body}\n    </div></div>`
   let out = html
   const pre = /<div id="root">[\s\S]*?<div class="seo-prerender">[\s\S]*?<\/div>\s*<\/div>/
-  if (pre.test(html)) { out = html.replace(pre, block) }
-  else if (/<div id="root">\s*<\/div>/.test(html)) { out = html.replace(/<div id="root">\s*<\/div>/, block) }
+  if (pre.test(html)) out = html.replace(pre, block)
+  else if (/<div id="root">\s*<\/div>/.test(html)) out = html.replace(/<div id="root">\s*<\/div>/, block)
+  else throw new Error('Prerender root replacement failed')
   out = out.replace(/<noscript>[\s\S]*?<\/noscript>\s*/g, '')
+  if (!out.includes('<div class="seo-prerender">')) throw new Error('Prerender body injection failed')
   return out
 }
 // ---------- Internal-linking helpers (added Oct 2026) ----------
@@ -155,6 +159,16 @@ const ALL_GAMES = (() => {
   } catch { return [] }
 })()
 
+const LEARNING_LINKS = (() => {
+  try {
+    const data = JSON.parse(readFileSync(join(__dirname, '..', 'src/data/learning.json'), 'utf8'))
+    return {
+      ai: (data.ai || []).map(a => [`/learning/ai/${a.slug}/`, a.title]),
+      dsa: (data.dsa || []).map(a => [`/learning/dsa/${a.slug}/`, a.title]),
+    }
+  } catch { return { ai: [], dsa: [] } }
+})()
+
 function relatedGames(slug) {
   const me = ALL_GAMES.find(g => normSlug(g) === slug)
   if (!me) return []
@@ -166,7 +180,15 @@ function relatedGames(slug) {
 function relatedFor(slug) {
   if (slug.startsWith('games/')) {
     const g = relatedGames(slug)
-    if (g.length) return g
+    if (g.length) {
+      const out = [...g]
+      const seen = new Set(out.map(x => x.slug))
+      const index = ALL_GAMES.findIndex(x => x.slug === slug)
+      for (const neighbor of [ALL_GAMES[index - 1], ALL_GAMES[index + 1]]) {
+        if (neighbor && !seen.has(neighbor.slug)) { out.push(neighbor); seen.add(neighbor.slug) }
+      }
+      return out.slice(0, 12)
+    }
   }
   const me = ALL_TOOLS.find(t => normSlug(t) === slug)
   const pool = ALL_TOOLS.filter(t => normSlug(t) !== slug)
@@ -185,14 +207,27 @@ function relatedFor(slug) {
     if (sec(t) && sec(t) !== sec(me)) sc -= 6
     return { t, sc }
   })
-  scored.sort((a, b) => (b.sc - a.sc) || a.t.title.localeCompare(b.t.title))
+  const pairTie = (t) => hashOf([slug, normSlug(t)].sort().join('|'))
+  scored.sort((a, b) => (b.sc - a.sc) || (pairTie(a.t) - pairTie(b.t)) || a.t.title.localeCompare(b.t.title))
   const seen = new Set(), out = []
   for (const { t } of scored) {
     if (out.length >= 10) break
     if (seen.has(normSlug(t))) continue
     seen.add(normSlug(t)); out.push(t)
   }
-  return out
+  if (primaryCat) {
+    const siblings = ALL_TOOLS
+      .filter(t => (t.cats || []).includes(primaryCat))
+      .sort((a, b) => a.title.localeCompare(b.title))
+    const index = siblings.findIndex(t => normSlug(t) === slug)
+    for (const neighbor of [siblings[index - 1], siblings[index + 1]]) {
+      if (neighbor && !seen.has(normSlug(neighbor))) {
+        seen.add(normSlug(neighbor))
+        out.push(neighbor)
+      }
+    }
+  }
+  return out.slice(0, 12)
 }
 
 // SERP-safe titles/descriptions: brand suffix only when it fits in ~60 chars.
@@ -213,154 +248,8 @@ function serpDesc(d) {
 }
 
 
-// ---------- Unique per-page copy (added Nov 2026) ----------
-// 50% of every tool page body used to be the same sentences, which is what keeps
-// thin templated pages out of the index. Copy is now assembled from the tool's own
-// desc/tags/category, with template variants chosen by a slug hash so two pages
-// rarely share a sentence.
+// Deterministic pair hash used only to diversify related-link ordering.
 function hashOf(s) { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return Math.abs(h) }
-function pickFrom(arr, key, salt = 0) { return arr[(hashOf(key) + salt * 7) % arr.length] }
-const CAT_LABEL = { finance: 'finance and money', tax: 'tax and compliance', text: 'text and writing', image: 'image and graphics', pdf: 'PDF and document', dev: 'developer and code', seo: 'SEO and marketing', health: 'health and fitness', crypto: 'crypto and Web3', ai: 'AI and automation', education: 'education and study', security: 'security and privacy', utility: 'everyday utility', games: 'browser game', random: 'quick randomiser', converter: 'unit conversion' }
-function catOf(slug, t) {
-  const cats = (t && t.cats) || []
-  for (const c of cats) if (c !== 'all' && CAT_LABEL[c]) return c
-  if (slug.startsWith('games/')) return 'games'
-  return 'utility'
-}
-const TAG_STOP = new Set(['free','online','tool','tools','instant','results','result','india','calculator','calc','generator','maker','web','html','css','js','app','apps','utility','simple','easy','fast','quick','best','new','2025','2026'])
-const tagWords = (t) => ((t && t.tags) || []).filter(x => x && x.length > 2 && !TAG_STOP.has(String(x).toLowerCase())).slice(0, 4)
-function featureLine(tool, tag, key, salt) {
-  const T = esc(tool)
-  const g = esc(tag)
-  const G = g.charAt(0).toUpperCase() + g.slice(1)
-  const variants = [
-    `<strong>${G} ready:</strong> the ${T} handles ${g} work without setup, sign-up or a server upload.`,
-    `<strong>Built for ${g}:</strong> the options on this page exist to make ${g} tasks faster than doing them by hand.`,
-    `<strong>${G} in one screen:</strong> no menus to hunt through — ${T} puts the ${g} controls in front of you.`,
-    `<strong>${G} without friction:</strong> open ${T}, work on your ${g} inputs, take the result — that is the whole flow.`,
-    `<strong>Made for ${g}:</strong> ${T} keeps the ${g} fields visible so you can compare answers without re-navigating.`,
-    `<strong>${G} edge cases:</strong> ${T} accepts the awkward inputs a plain spreadsheet formula would reject.`,
-    `<strong>Repeatable ${g}:</strong> run the same ${g} calculation again with new numbers in seconds.`,
-    `<strong>${G} on mobile:</strong> ${T} reflows the ${g} controls instead of hiding them behind a menu.`
-  ]
-  return pickFrom(variants, key, salt)
-}
-function introCopy(rawTitle, rawDesc, slug, t) {
-  const cat = catOf(slug, t)
-  const tags = tagWords(t)
-  const tag1 = tags[0] || cat
-  const label = CAT_LABEL[cat] || 'everyday'
-  const base = esc(rawTitle)
-  const v = [
-    `<strong>${base}</strong> is a free browser tool for ${label} work. ${esc(rawDesc)}`,
-    `${esc(rawDesc)} That is what <strong>${base}</strong> does, and it runs entirely in your browser — no install and no account.`,
-    `<strong>${base}</strong> exists for one job: ${esc(rawDesc.charAt(0).toLowerCase() + rawDesc.slice(1))} It is part of UpTools' ${label} collection and needs nothing more than a tab.`,
-    `Open <strong>${base}</strong> and you get a working ${esc(tag1)} tool, not a signup form. ${esc(rawDesc)}`,
-    `Everything on this page is one tool: <strong>${base}</strong>, built for ${label} tasks and small enough to load instantly on a phone. ${esc(rawDesc)}`
-  ]
-  return pickFrom(v, slug, 1)
-}
-function workflowCopy(rawTitle, slug, cat, hasSteps) {
-  const T = esc(rawTitle)
-  const v = [
-    `Open ${T}, adjust the inputs on the card, and read the result as it updates — there is no submit-and-wait step.`,
-    `Paste or type your values into ${T}, pick any options you need, and the output refreshes on every change.`,
-    `Work top to bottom through the ${T} controls; the result panel updates live and you can copy it the moment it looks right.`,
-    `Enter one value at a time in ${T} and watch the output change — useful when comparing scenarios.`,
-    `${T} keeps every field editable, so you can correct a number and see the new answer immediately.`,
-    `The ${T} layout puts inputs beside the result, which makes side-by-side comparison easy.`,
-    `Change any option in ${T} and the page recalculates without a reload.`,
-    `${T} is a single screen: no wizard steps, no next buttons, no waiting for a spinner.`
-  ]
-  const extra = hasSteps ? '' : ' ' + pickFrom([
-    `Everything runs on your device: nothing you type is sent to be stored.`,
-    `Your inputs never leave the browser tab, which is why it works offline once loaded.`,
-    `No account, no email, no daily limit on ${T}.`,
-    `${T} processes the input locally, so it keeps working on a flaky connection.`
-  ], slug, 2)
-  return pickFrom(v, slug, 3) + extra
-}
-function trustCopy(rawTitle, slug, cat) {
-  const T = esc(rawTitle)
-  const A = [
-    `${T} needs no sign-up, no watermark and no daily cap.`,
-    `There is no trial counter on ${T} and no card to enter.`,
-    `Every run of ${T} is free and unlimited, including repeated use.`,
-    `You do not need an account to use ${T}, today or next month.`,
-    `${T} is not metered: run it as often as the task needs.`,
-    `${T} loads the same on a phone, laptop or tablet.`,
-    `${T} is plain HTML and JavaScript, so it stays quick on a slow connection.`,
-    `No install, no extension and no app store step for ${T}.`,
-    `Bookmark ${T} once and it is one tap away next time.`,
-    `${T} works in Chrome, Safari, Firefox and Edge without tweaks.`
-  ]
-  const B = [
-    `${T} computes on your device, so inputs are not stored anywhere.`,
-    `In ${T} your values are processed in the browser tab and never uploaded.`,
-    `Nothing you type into ${T} is sent to a server or saved to an account.`,
-    `Because ${T} runs client-side, it is safe for figures you would not paste into a random site.`,
-    `${T} needs no personal details to work.`,
-    `${T} has no upload step, so nothing leaves your machine.`,
-    `${T} generates output locally — you can even use it offline once loaded.`,
-    `${T} does not record what you enter, only aggregate page analytics.`,
-    `${T} leaves results yours to copy; nothing is retained after you close the tab.`,
-    `${T} is a single static page, which means fewer moving parts and less to go wrong.`
-  ]
-  return pickFrom(A, slug, 4) + ' ' + pickFrom(B, slug, 6)
-}
-
-
-function faqAnswer(pair, rawTitle, slug, tags) {
-  const a = pair.a || ''
-  if (!DUP_ANSWER(a)) return esc(a)
-  const T = esc(rawTitle)
-  const tag1 = (tags && tags[0]) || 'this task'
-  const open = pickFrom([
-    `Open ${T} and fill in the field it asks for — the answer appears as you type.`,
-    `Load ${T}, enter your values, and read the result in the panel without pressing anything.`,
-    `Start on ${T}, set the options you need, and the output updates on every change.`,
-    `Use ${T} by entering the input it prompts for; the result is instant and needs no submit.`,
-    `${T} asks for one input at a time and recalculates as soon as you change it.`,
-    `On ${T} you can edit any field and see the new answer immediately.`,
-    `${T} opens straight into the working tool, so there is no form to submit.`,
-    `Type into ${T} and the answer panel follows along in real time.`
-  ], slug, 7)
-  const why = pickFrom([
-    `It runs in your browser, so nothing is uploaded and there is no account to create.`,
-    `No signup, no email and no daily limit — the page just works on phone or laptop.`,
-    `Everything is client-side, which keeps it fast and private.`,
-    `The tool is free, unlimited and static, so it loads quickly even on mobile data.`,
-    `${T} needs no login, and your inputs stay in the tab.`,
-    `There is no upload step, which is why it is safe for figures you would not share.`,
-    `Nothing is stored after you leave the page.`,
-    `It is a single page, so it opens fast and works offline once cached.`
-  ], slug, 8)
-  const extra = pickFrom([
-    `Typical uses: ${esc(tag1)} work you would otherwise do by hand.`,
-    `It is aimed at quick ${esc(tag1)} checks rather than bulk processing.`,
-    `Handy for one-off ${esc(tag1)} jobs and for comparing a few options in a row.`,
-    `Best for everyday ${esc(tag1)} tasks where you want an answer in seconds.`,
-    `Most people use ${T} for ${esc(tag1)} questions that come up in daily work.`,
-    `If you need ${esc(tag1)} numbers for a form, ${T} gives them without a spreadsheet.`,
-    `Useful when a ${esc(tag1)} answer is needed on a phone, mid-task.`,
-    `Suited to ${esc(tag1)} checks where a spreadsheet would be overkill.`
-  ], slug, 9)
-  return `${open} ${why} ${extra}`
-}
-
-// Pre-scan: FAQ answers that repeat across many tools are boilerplate; they get
-// rewritten per page so no two pages ship the same sentence.
-const ANS_COUNT = new Map()
-function bumpAnswers(content) {
-  const re = /\{\s*q:\s*"((?:[^"\\]|\\.)*)"\s*,\s*a:\s*"((?:[^"\\]|\\.)*)"/g
-  let m
-  while ((m = re.exec(content))) {
-    const a = m[2].replace(/\\"/g, '"')
-    ANS_COUNT.set(a, (ANS_COUNT.get(a) || 0) + 1)
-  }
-}
-for (const file of toolFiles) { try { bumpAnswers(readFileSync(join(toolsDir, file), 'utf8')) } catch (e) { console.warn('ans-scan failed', file, e.message) } }
-const DUP_ANSWER = (a) => (ANS_COUNT.get(a) || 0) > 2 || /enter your input above|free with no sign-up|instant result|no sign-up, works on mobile/i.test(a)
 
 let count=0
 for(const file of toolFiles){
@@ -453,54 +342,50 @@ for(const file of toolFiles){
   else html = html.replace('</head>', `    ${twImgTag}\n  </head>`)
 
   // Inject static JSON-LD
-  const pairs = extractFaq(content)
+  const pairs = withoutBoilerplateFaqs(extractFaq(content))
   if(pairs.length>0 && !hasFaqPageSchema(content)){
     html = html.replace('</head>', '    '+faqJsonLd(pairs)+'\n  </head>')
   }
-  html = html.replace('</head>', '    '+breadcrumbJsonLd(slug, rawTitle)+'\n  </head>')
+  const hasSchemaType = (type) => new RegExp(`["']@type["']\\s*:\\s*["']${type}["']`).test(content)
+  if (!hasSchemaType('BreadcrumbList')) html = html.replace('</head>', '    '+breadcrumbJsonLd(slug, rawTitle)+'\n  </head>')
   const cat = extractCategory(content)
-  const appType = /["']@type["']\s*:\s*["']VideoGame["']/.test(content) || slug.startsWith('games/') ? 'VideoGame'
-    : /["']@type["']\s*:\s*["']WebApplication["']/.test(content) ? 'WebApplication'
+  const appType = hasSchemaType('VideoGame') || slug.startsWith('games/') ? 'VideoGame'
+    : hasSchemaType('WebApplication') ? 'WebApplication'
     : 'SoftwareApplication'
-  html = html.replace('</head>', '    '+softwareJsonLd(rawTitle, rawDesc, slug, cat, appType)+'\n  </head>')
-  const howTo = howToJsonLd(rawTitle, extractHowItWorks(content), slug)
+  if (!['SoftwareApplication', 'WebApplication', 'VideoGame'].some(hasSchemaType)) {
+    html = html.replace('</head>', '    '+softwareJsonLd(rawTitle, rawDesc, slug, cat, appType)+'\n  </head>')
+  }
+  const howTo = hasSchemaType('HowTo') ? '' : howToJsonLd(rawTitle, extractHowItWorks(content), slug)
   if (howTo) html = html.replace('</head>', '    '+howTo+'\n  </head>')
 
-  // Per-page crawlable body inside #root (replaces empty #root so HTML crawlers see H1, H2, >220 words & internal links)
+  // Prerender only content actually supplied by the tool. No invented feature
+  // paragraphs, generic privacy claims, or rewritten duplicate FAQ answers.
   const steps = extractHowItWorks(content)
-  const toolRec = ALL_TOOLS.find(t => normSlug(t).replace(/_/g, '-') === slug) || null
-  let rootBody = `        <h1>${esc(rawTitle)}</h1>\n        <p>${introCopy(rawTitle, rawDesc, slug, toolRec)}</p>`
-  rootBody += `\n        <h2>How to Use ${esc(rawTitle)}</h2>\n        <p>${workflowCopy(rawTitle, slug, cat, steps.length > 0)}</p>\n        <ol>`
-  if(steps.length){
-    for(const s of steps) rootBody += `\n          <li>${esc(s)}</li>`
-  } else {
-    for(const s of pickFrom([
-      [`Open ${esc(rawTitle)} in any browser — phone, tablet or laptop.`, `Fill in the values or choose the options you need.`, `Copy the result, or share the page with the settings still applied.`],
-      [`Load the page; the tool is ready immediately with no setup.`, `Adjust the inputs — the output recalculates as you type.`, `Save or copy the output for your notes, sheet or message.`],
-      [`Visit the tool on desktop or mobile.`, `Enter your numbers, text or file — whichever the tool asks for.`, `Take the answer straight from the result panel.`]
-    ], slug, 5)) rootBody += `\n          <li>${s}</li>`
+  let rootBody = `        <h1>${esc(rawTitle)}</h1>\n        <p>${esc(rawDesc)}</p>`
+  if (steps.length) {
+    rootBody += `\n        <h2>How to Use ${esc(rawTitle)}</h2>\n        <ol>`
+    for (const s of steps) rootBody += `\n          <li>${esc(s)}</li>`
+    rootBody += `\n        </ol>`
   }
-  rootBody += `\n        </ol>`
-  const tags = tagWords(toolRec)
-  rootBody += `\n        <h2>What ${esc(rawTitle)} Handles</h2>\n        <ul>`
-  for (let i = 0; i < Math.max(3, tags.length); i++) {
-    const tg = tags[i] || (i === 0 ? (CAT_LABEL[cat] || 'everyday tasks') : 'browser-side processing')
-    rootBody += `\n          <li>${featureLine(rawTitle, tg, slug, i + 1)}</li>`
-  }
-  rootBody += `\n        </ul>`
-  rootBody += `\n        <h2>Cost, Privacy and Devices</h2>\n        <p>${trustCopy(rawTitle, slug, cat)}</p>`
-  if(pairs.length){
+  if (pairs.length) {
     rootBody += `\n        <h2>Frequently Asked Questions</h2>\n        <dl>`
-    for(const p of pairs) rootBody += `\n          <dt>${esc(p.q)}</dt><dd>${faqAnswer(p, rawTitle, slug, tags)}</dd>`
+    for (const p of pairs) rootBody += `\n          <dt>${esc(p.q)}</dt><dd>${esc(p.a)}</dd>`
     rootBody += `\n        </dl>`
   }
   const rels = relatedFor(slug)
-  if(rels.length){
+  const editorialTargets = {
+    'image-resizer': ['passport-photo-maker'],
+    'youtube-thumbnail-downloader': ['youtube-income-calculator'],
+  }
+  for (const target of editorialTargets[slug] || []) {
+    const tool = ALL_TOOLS.find(t => normSlug(t) === target)
+    if (tool && !rels.some(r => normSlug(r) === target)) rels.push(tool)
+  }
+  if (rels.length) {
     rootBody += `\n        <h2>Related Tools &amp; Calculators</h2>\n        <ul>`
-    for(const r of rels) rootBody += `\n          <li><a href="${escAttr(hrefOf(r))}">${esc(r.title)}</a> \u2014 ${esc((r.desc||'').slice(0,120))}</li>`
+    for (const r of rels) rootBody += `\n          <li><a href="${escAttr(hrefOf(r))}">${esc(r.title)}</a> — ${esc((r.desc || '').slice(0, 120))}</li>`
     rootBody += `\n        </ul>`
   }
-  rootBody += `\n        <h2>Explore More on UpTools</h2>\n        <p><a href="/">UpTools Home</a> · <a href="/all-tools/">All 570+ Tools A\u2013Z</a> · <a href="/income-tax-tool/">Income Tax Calculator</a> · <a href="/gst-calculator/">GST Calculator</a> · <a href="/emi-calculator/">EMI Calculator</a> · <a href="/sip-calculator/">SIP Calculator</a> · <a href="/games/">Free Browser Games</a> · <a href="/learning/">AI &amp; DSA Learning</a> · <a href="/blogs/">Trending Blogs</a> · <a href="/hncker/">HNCKER Security Guides</a> · <a href="/hackolution/">HACKOLUTION</a> · <a href="/hackolution/apps/">Free Android Apps</a> · <a href="/aiforrich/">AIFORRICH Trading Guides</a> · <a href="/aimakerich/">AIMakeRich Finance Guides</a> · <a href="/recoverypro-privacy/">RecoveryPRO Privacy</a> · <a href="/about/">About</a> · <a href="/contact/">Contact</a> · <a href="/privacy-policy/">Privacy Policy</a> · <a href="/sitemap.xml">Sitemap</a></p>`
   html = injectRootSeo(html, rootBody)
 
   const outDir = join(dist, slug)
@@ -611,11 +496,23 @@ function buildHtml(slug, title, desc, opts = {}) {
     html = html.replace('</head>', `    <script type="application/ld+json">${JSON.stringify(opts.itemList)}</script>\n  </head>`)
   }
   const escH = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-  let hubBody = `        <h1>${escH(opts.noscriptTitle || title)}</h1>\n        <p>${escH(desc)}</p>\n        <h2>Overview &amp; Key Highlights</h2>\n        <p>Explore <strong>${escH(opts.noscriptTitle || title)}</strong> on UpTools. Every guide, interactive simulator, calculator, and browser utility on UpTools is built to run directly in your browser with instant performance, full mobile responsiveness, and zero sign-up requirements.</p>\n        <ul>\n          <li><strong>Interactive &amp; Practical:</strong> Hands-on browser tools, visual animations, runnable code examples, and step-by-step explanations.</li>\n          <li><strong>100% Free &amp; Privacy-First:</strong> No registration, no account walls, and client-side execution so your data stays on your device.</li>\n          <li><strong>Always Up to Date:</strong> Regularly updated for 2026 rules, modern web standards, and real-world workflows.</li>\n        </ul>`
+  let hubBody = `        <h1>${escH(opts.noscriptTitle || title)}</h1>
+        <p>${escH(desc)}</p>`
   if (opts.noscriptLinks && opts.noscriptLinks.length) {
     hubBody += `\n        <h2>Browse Included Tools &amp; Guides</h2>\n        <ul>`
     for (const [href, label] of opts.noscriptLinks) hubBody += `\n          <li><a href="${href}">${escH(label)}</a></li>`
     hubBody += `\n        </ul>`
+  }
+  const learningGroup = slug.startsWith('learning/ai/') ? 'ai' : slug.startsWith('learning/dsa/') ? 'dsa' : null
+  if (learningGroup) {
+    const lessons = LEARNING_LINKS[learningGroup]
+    const index = lessons.findIndex(([href]) => href === `/${slug}/`)
+    const adjacent = [lessons[index - 1], lessons[index + 1]].filter(Boolean)
+    if (adjacent.length) {
+      hubBody += `\n        <h2>Related Lessons</h2>\n        <ul>`
+      for (const [href, label] of adjacent) hubBody += `\n          <li><a href="${href}">${escH(label)}</a></li>`
+      hubBody += `\n        </ul>`
+    }
   }
   hubBody += `\n        <h2>Popular UpTools Sections &amp; Calculators</h2>\n        <ul>\n          <li><a href="/">UpTools Home — 570+ Free Online Tools</a></li>\n          <li><a href="/all-tools/">All Tools A\u2013Z Directory</a></li>\n          <li><a href="/learning/">AI &amp; DSA Interactive Learning Hub</a> · <a href="/learning/ai/">AI Guides</a> · <a href="/learning/dsa/">DSA Algorithms</a></li>\n          <li><a href="/games/">50+ Free Browser Games</a></li>\n          <li><a href="/blogs/">Trending Tech, Finance &amp; AI Blogs</a></li>\n          <li><a href="/income-tax-tool/">Income Tax Calculator India</a> · <a href="/gst-calculator/">GST Calculator</a> · <a href="/emi-calculator/">EMI Calculator</a> · <a href="/sip-calculator/">SIP Calculator</a></li>\n          <li><a href="/hncker/">HNCKER Security Guides</a> · <a href="/hackolution/">HACKOLUTION</a> · <a href="/hackolution/apps/">Free Android Apps</a> · <a href="/aiforrich/">AIFORRICH</a> · <a href="/aimakerich/">AIMakeRich</a> · <a href="/recoverypro-privacy/">RecoveryPRO Privacy</a></li>\n          <li><a href="/about/">About UpTools</a> · <a href="/contact/">Contact Us</a> · <a href="/privacy-policy/">Privacy Policy</a> · <a href="/sitemap.xml">XML Sitemap</a></li>\n        </ul>`
   html = injectRootSeo(html, hubBody)
@@ -656,7 +553,17 @@ buildHtml('about','About UpTools - Privacy-First Free Web Tools','UpTools is a f
 buildHtml('privacy-policy','Privacy Policy — Client-Side Data & Cookie Policy','Read the UpTools Privacy Policy. Learn how our 600+ free online calculators, converters, AI tools, and games process data locally in your browser with no sign-up.')
 buildHtml('learning','Learning — DSA & AI Guides with Animations','Learn DSA and AI on UpTools — algorithms explained with step-by-step animations, practice questions and interview prep tips. Start with Quickselect.', { itemList: { '@context': 'https://schema.org', '@type': 'ItemList', name: 'UpTools Learning Tracks', itemListElement: [{ '@type': 'ListItem', position: 1, name: 'DSA', url: SITE + '/learning/dsa/' }, { '@type': 'ListItem', position: 2, name: 'AI', url: SITE + '/learning/ai/' }] }, noscriptLinks: [['/learning/dsa/', 'DSA — Algorithms Explained with Animation'], ['/learning/ai/', 'AI — Plain-English Guides'], ['/learning/ai/how-ai-works/', 'How AI Actually Works in Plain English with Animation'], ['/learning/dsa/quickselect/', 'Quickselect Algorithm Explained with Animation']], noscriptTitle: 'UpTools Learning Tracks' })
 buildHtml('learning/dsa','DSA Algorithms Explained with Animation','Master DSA with live animations — Quickselect and more. Each algorithm: visual walkthrough, code in Python & JavaScript, practice questions and interview tips.', { itemList: { '@context': 'https://schema.org', '@type': 'ItemList', name: 'DSA Algorithms Explained with Animation', itemListElement: [{ '@type': 'ListItem', position: 1, name: 'Quickselect Algorithm', url: SITE + '/learning/dsa/quickselect/' }] }, noscriptLinks: [['/learning/dsa/quickselect/', 'Quickselect Algorithm Explained with Animation (Kth Smallest in O(n))']], noscriptTitle: 'DSA Algorithms Explained with Animation' })
-buildHtml('learning/ai','AI Guides in Plain English with Animation | UpTools','Learn how AI really works — plain-English guides with live animations. Lessons 1–16 are live: How AI Actually Works (next-word predictor), Prompting That Gets Results (live prompt improver), Context & Memory (sliding context window demo with memory toggle), Hallucinations & Verifying (confident-vs-true meter), Embeddings & Search (2D semantic dot map with cosine similarity), Chat With Your Documents (RAG simulator with grounded citations), AI Agents That Do Tasks (autonomous task planning, ReAct loop & human approval gate), Image Generation Basics (diffusion model denoising stages & CFG scale), Voice & Video AI (neural TTS, mel-spectrograms, vocoders & talking avatar visemes), AI for Resumes & Interviews (Google X-Y-Z bullet transformer & STAR interview simulator), AI for Small Business (shop day operations workflow, WhatsApp concierge bot & automated bookkeeping), AI Costs & Tokens (live token counter, cost in Rupees across 3 model tiers & monthly budget planner), Privacy & Safety with AI (live data flow animator, PII sanitizer, sharing risk meter & security checklist), Building with APIs (live API call builder, Bearer auth headers, SSE token streaming, HTTP status codes 200/401/429/500 & exponential backoff), Fine-tuning vs Prompting (interactive decision flowchart animator, cost vs accuracy tradeoff simulator, LoRA PEFT concepts & break-even volume calculator), and Checking AI Quality (interactive quality scorecard, animated accuracy/tone/format/safety gauges & regression test runner).', { itemList: { '@context': 'https://schema.org', '@type': 'ItemList', name: 'AI Guides in Plain English with Animation', itemListElement: [{ '@type': 'ListItem', position: 1, name: 'How AI Actually Works', url: SITE + '/learning/ai/how-ai-works/' }, { '@type': 'ListItem', position: 2, name: 'Prompting That Gets Results', url: SITE + '/learning/ai/prompting-that-gets-results/' }, { '@type': 'ListItem', position: 3, name: 'Context & Memory', url: SITE + '/learning/ai/context-and-memory/' }, { '@type': 'ListItem', position: 4, name: 'Hallucinations & Verifying', url: SITE + '/learning/ai/hallucinations-and-verifying/' }, { '@type': 'ListItem', position: 5, name: 'Embeddings and Search', url: SITE + '/learning/ai/embeddings-and-search/' }, { '@type': 'ListItem', position: 6, name: 'Chat With Your Documents (RAG)', url: SITE + '/learning/ai/rag-chat-with-documents/' }, { '@type': 'ListItem', position: 7, name: 'AI Agents That Do Tasks', url: SITE + '/learning/ai/ai-agents-that-do-tasks/' }, { '@type': 'ListItem', position: 8, name: 'Image Generation Basics', url: SITE + '/learning/ai/image-generation-basics/' }, { '@type': 'ListItem', position: 9, name: 'Voice and Video AI', url: SITE + '/learning/ai/voice-and-video-ai/' }, { '@type': 'ListItem', position: 10, name: 'AI for Resumes and Interviews', url: SITE + '/learning/ai/ai-for-resumes-interviews/' }, { '@type': 'ListItem', position: 11, name: 'AI for Small Business', url: SITE + '/learning/ai/ai-for-small-business/' }, { '@type': 'ListItem', position: 12, name: 'AI Costs and Tokens', url: SITE + '/learning/ai/ai-costs-and-tokens/' }, { '@type': 'ListItem', position: 13, name: 'Privacy and Safety with AI', url: SITE + '/learning/ai/privacy-and-safety/' }, { '@type': 'ListItem', position: 14, name: 'Building with APIs', url: SITE + '/learning/ai/building-with-apis/' }, { '@type': 'ListItem', position: 15, name: 'Fine-tuning vs Prompting', url: SITE + '/learning/ai/finetuning-vs-prompting/' }, { '@type': 'ListItem', position: 16, name: 'Checking AI Quality', url: SITE + '/learning/ai/checking-ai-quality/' }] }, noscriptLinks: [['/learning/ai/how-ai-works/', 'How AI Actually Works in Plain English with Animation'], ['/learning/ai/prompting-that-gets-results/', 'Prompting That Gets Results — The 4-Part Formula'], ['/learning/ai/context-and-memory/', 'Context & Memory — Why AI Forgets and How to Make It Remember'], ['/learning/ai/hallucinations-and-verifying/', 'Hallucinations & Verifying — Catch AI Made-Up Facts'], ['/learning/ai/embeddings-and-search/', 'Embeddings and Search — 2D Semantic Dot Map & Vector Search'], ['/learning/ai/rag-chat-with-documents/', 'Chat With Your Documents (RAG) — Live Grounding & Citation Simulator'], ['/learning/ai/ai-agents-that-do-tasks/', 'AI Agents That Do Tasks — Autonomous Planning, ReAct Loop & Tools'], ['/learning/ai/image-generation-basics/', 'Image Generation Basics — Diffusion Denoising Stages & CFG Scale'], ['/learning/ai/voice-and-video-ai/', 'Voice & Video AI — Neural TTS, Vocoders & Talking Avatars'], ['/learning/ai/ai-for-resumes-interviews/', 'AI for Resumes & Interviews — ATS Optimization, Bullet Power & Mock Prep'], ['/learning/ai/ai-for-small-business/', 'AI for Small Business — Automate Daily Ops, WhatsApp & Marketing'], ['/learning/ai/ai-costs-and-tokens/', 'AI Costs and Tokens — Live Token Counter, Pricing in Rupees & Budget Planner'], ['/learning/ai/privacy-and-safety/', 'Privacy & Safety with AI — Live Data Flow Animator, PII Sanitizer & Security Checklist'], ['/learning/ai/building-with-apis/', 'Building with APIs — Live REST API Builder, Bearer Auth & Error Simulator'], ['/learning/ai/finetuning-vs-prompting/', 'Fine-tuning vs Prompting — Interactive Decision Flowchart & Cost/Accuracy Tradeoff Simulator'], ['/learning/ai/checking-ai-quality/', 'Checking AI Quality — Interactive Scorecard, Gauges & Regression Evals']], noscriptTitle: 'AI Guides in Plain English with Animation' })
+{
+  const learning = JSON.parse(readFileSync(join(__dirname, '..', 'src/data/learning.json'), 'utf8'))
+  const links = (learning.ai || []).map(a => [`/learning/ai/${a.slug}/`, a.title])
+  buildHtml('learning/ai', 'AI Guides in Plain English with Animation | UpTools',
+    'Learn AI through plain-English guides and live animations covering prompts, context, hallucinations, embeddings, RAG, agents, image generation, privacy, APIs, evaluation, and more.',
+    {
+      itemList: { '@context': 'https://schema.org', '@type': 'ItemList', name: 'AI Guides in Plain English with Animation', itemListElement: links.map(([url, name], i) => ({ '@type': 'ListItem', position: i + 1, name, url: SITE + url })) },
+      noscriptLinks: links,
+      noscriptTitle: 'AI Guides in Plain English with Animation'
+    })
+}
 buildHtml('learning/ai/checking-ai-quality','Checking AI Quality: Evaluation, Benchmarks & Automated Testing | UpTools','Learn how to test, benchmark, and monitor AI outputs in production — interactive quality scorecard with animated accuracy, tone, format, and safety gauges, plus a real-time 5-case regression test runner. Includes LLM-as-a-Judge concepts, production Python & JavaScript eval code, 5 practice questions, and 4 FAQs.')
 buildHtml('learning/ai/finetuning-vs-prompting','Fine-Tuning vs Prompting: When to Train, Prompt, or Use RAG | UpTools','Learn when to use Prompt Engineering, RAG (Retrieval-Augmented Generation), or Fine-Tuning — interactive decision flowchart animator, dynamic cost vs accuracy tradeoff simulator across 5 real-world sample tasks (customer support, medical diagnosis, SQL code generation, legal drafting, brand voice), LoRA/PEFT concepts, production Python & JavaScript code, 5 practice questions, and 4 FAQs.')
 buildHtml('learning/ai/building-with-apis','Building with APIs: REST Endpoints, Payloads & Error Handling | UpTools','Learn how software connects to AI models using REST APIs — interactive API call builder with endpoint picker, Bearer authentication headers, JSON request payloads, live response streaming, and HTTP status code & error simulators (200, 401, 429, 500). Includes production Python & JavaScript code, 5 practice questions, and 4 FAQs.')
@@ -723,13 +630,13 @@ try {
     const twBlog = `<meta data-rh="true" name="twitter:image" content="${SITE}${ogImage}" />`
     if (/twitter:image/.test(html)) html = html.replace(/<meta[^>]*name="twitter:image"[^>]*\/?>/, twBlog)
     else html = html.replace('</head>', `    ${twBlog}\n  </head>`)
-    const articleLd = { '@context':'https://schema.org','@type':'BlogPosting', headline: rawTitle, description: rawDesc, image: `${SITE}${ogImage}`, datePublished: b.date, dateModified: b.date, author: { '@type':'Organization', name: 'UpTools', url: SITE+'/' }, publisher: { '@type':'Organization', name:'UpTools', logo:{'@type':'ImageObject', url: SITE+'/assets/logo/uptools-logo.svg'}}, mainEntityOfPage:{'@type':'WebPage','@id': `${SITE}/${slug}/`}, keywords: (b.keywords||b.tags||[]).join(', '), articleSection: b.category }
-    html = html.replace('</head>', `    <script type="application/ld+json">${JSON.stringify(articleLd)}</script>\n  </head>`)
+    const articleLd = { '@context':'https://schema.org','@type':'BlogPosting', headline: rawTitle, description: rawDesc, image: `${SITE}${ogImage}`, datePublished: b.date, dateModified: b.date, author: { '@type':'Organization', name: 'UpTools Editorial', url: SITE+'/about/#editorial-policy' }, publisher: { '@type':'Organization', name:'UpTools', logo:{'@type':'ImageObject', url: SITE+'/assets/logo/uptools-logo.svg'}}, mainEntityOfPage:{'@type':'WebPage','@id': `${SITE}/${slug}/`}, keywords: (b.keywords||b.tags||[]).join(', '), articleSection: b.category }
+    html = html.replace('</head>', `    <script type="application/ld+json" data-prerender-schema="true">${JSON.stringify(articleLd)}</script>\n  </head>`)
     const bcLd = { '@context':'https://schema.org','@type':'BreadcrumbList', itemListElement: [ { '@type':'ListItem', position:1, name:'Home', item: SITE+'/' }, { '@type':'ListItem', position:2, name:'Blogs', item: SITE+'/blogs/' }, { '@type':'ListItem', position:3, name: rawTitle, item: SITE+'/'+slug+'/' } ] }
-    html = html.replace('</head>', `    <script type="application/ld+json">${JSON.stringify(bcLd)}</script>\n  </head>`)
+    html = html.replace('</head>', `    <script type="application/ld+json" data-prerender-schema="true">${JSON.stringify(bcLd)}</script>\n  </head>`)
     if (b.faq && b.faq.length) {
       const faqLd = { '@context':'https://schema.org','@type':'FAQPage', mainEntity: b.faq.map(f=>({ '@type':'Question', name:f.q, acceptedAnswer:{'@type':'Answer', text:f.a}})) }
-      html = html.replace('</head>', `    <script type="application/ld+json">${JSON.stringify(faqLd)}</script>\n  </head>`)
+      html = html.replace('</head>', `    <script type="application/ld+json" data-prerender-schema="true">${JSON.stringify(faqLd)}</script>\n  </head>`)
     }
     const stripHtml = (s) => s.replace(/<[^>]+>/g, ' ').replace(/\s+/g,' ').trim()
     let blogBody = `        <h1>${esc(rawTitle)}</h1>\n        <p>${esc(rawDesc)}</p>`
@@ -742,6 +649,17 @@ try {
     if (b.relatedTools && b.relatedTools.length) {
       blogBody += `\n        <h2>Related Tools on UpTools</h2>\n        <ul>`
       for (const rt of b.relatedTools) blogBody += `\n          <li><a href="/${escAttr(rt.slug)}/">${esc(rt.name)}</a> \u2014 ${esc(rt.desc || '')}</li>`
+      blogBody += `\n        </ul>`
+    }
+    const blogIndex = blogs.findIndex(x => x.slug === b.slug)
+    const relatedPosts = [...new Map([
+      ...relatedBlogs(b, blogs, 3),
+      blogs[blogIndex - 1],
+      blogs[blogIndex + 1],
+    ].filter(Boolean).map(x => [x.slug, x])).values()]
+    if (relatedPosts.length) {
+      blogBody += `\n        <h2>Related Reading</h2>\n        <ul>`
+      for (const rb of relatedPosts) blogBody += `\n          <li><a href="/blogs/${escAttr(rb.slug)}/">${esc(rb.title)}</a></li>`
       blogBody += `\n        </ul>`
     }
     blogBody += `\n        <h2>Explore More</h2>\n        <p><a href="/blogs/">All Trending Blogs</a> · <a href="/">UpTools Home</a> · <a href="/all-tools/">All 570+ Tools A\u2013Z</a> · <a href="/games/">Free Browser Games</a> · <a href="/learning/">AI &amp; DSA Learning</a> · <a href="/sitemap.xml">Sitemap</a></p>`

@@ -105,7 +105,7 @@ export default function gst_number_search() {
   return (
     <ToolLayout
       title="GST Number Search & Validator"
-      desc="GST Number Search & Validator - verify and validate any GSTIN (GST number) instantly. Check GST, online free. Free online, instant results. No login needed."
+      desc="Validate any GSTIN instantly and verify its structure, format, and state code details."
       icon="🧾" iconBg="rgba(34,197,94,0.08)"
       category="finance" slug="gst-number-search"
       faq={[

@@ -25,7 +25,7 @@ export default function roi_calculator() {
   return (
     <ToolLayout
       title="ROI Calculator"
-      desc="ROI Calculator - calculate return on investment (ROI) for your business or, online free. Free online, instant results. No sign-up, works on mobile."
+      desc="Calculate return on investment from cost and gains to compare business decisions clearly."
       icon="📊" iconBg="rgba(34,197,94,0.08)"
       category="finance" slug="roi-calculator"
       faq={[

@@ -84,7 +84,7 @@ export default function fifa_world_cup_predictions() {
   return (
     <ToolLayout
       title="FIFA World Cup 2026 Predictions"
-      desc="FIFA World Cup 2026 Predictions - make your FIFA World Cup 2026 predictions. Pick group winners,, online free. Free online, no sign-up. Works on any device."
+      desc="Make your FIFA World Cup 2026 predictions by picking group winners and knockout results."
       icon="📋" iconBg="rgba(234,179,8,0.08)"
       category="fifa" slug="fifa-world-cup-predictions"
       faq={[

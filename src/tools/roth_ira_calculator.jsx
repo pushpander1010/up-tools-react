@@ -43,7 +43,7 @@ export default function roth_ira_calculator() {
   return (
     <ToolLayout
       title="Roth IRA Calculator"
-      desc="Roth IRA Calculator - calculate your tax-free retirement savings with a Roth IRA. See, online free. Free online, instant results. No sign-up, works on mobile."
+      desc="Project tax-free Roth IRA retirement savings from contributions, returns and withdrawal timing."
       icon="🏦" iconBg="rgba(34,197,94,0.08)"
       category="finance" slug="roth-ira-calculator"
       faq={[

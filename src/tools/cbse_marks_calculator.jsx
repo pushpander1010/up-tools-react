@@ -58,7 +58,7 @@ export default function cbse_marks_calculator() {
   return (
     <ToolLayout
       title="CBSE Marks to Percentage Calculator"
-      desc="CBSE Marks to Percentage Calculator - convert CBSE board exam marks to percentage,, online free. Free online, instant results. No sign-up, works on mobile."
+      desc="Convert CBSE board exam marks into percentage and CGPA with subject-wise totals."
       icon="📝" iconBg="rgba(99,102,241,0.08)"
       category="study" slug="cbse-marks-calculator"
       faq={[

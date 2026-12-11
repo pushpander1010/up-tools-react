@@ -97,7 +97,7 @@ export default function cbse_percentage_calculator() {
   return (
     <ToolLayout
       title="CBSE Percentage Calculator"
-      desc="CBSE Percentage Calculator - calculate CBSE Class 12 percentage from subject-wise marks, online free. Free online, instant results. No sign-up, works on mobile."
+      desc="Calculate your CBSE Class 12 percentage from subject-wise marks with instant totals and grades."
       icon="📊" iconBg="rgba(99,102,241,0.08)"
       category="education" slug="cbse-percentage-calculator"
       faq={[

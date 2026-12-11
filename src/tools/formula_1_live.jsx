@@ -74,7 +74,7 @@ export default function formula_1_live() {
   return (
     <ToolLayout
       title="Formula 1 Live"
-      desc="Formula 1 Live - live Formula 1 session data: real-time driver positions, gaps, and session info, online free. Free online, no sign-up. Works on any device."
+      desc="Follow live Formula 1 session timing with driver positions, gaps, and session updates."
       icon="🏎️" iconBg="rgba(239,68,68,0.08)"
       category="sports" slug="formula-1-live"
       faq={[

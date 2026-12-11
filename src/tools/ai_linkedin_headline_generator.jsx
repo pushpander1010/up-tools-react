@@ -66,7 +66,7 @@ Requirements:
   return (
     <ToolLayout
       title="AI LinkedIn Headline Generator"
-      desc="AI LinkedIn Headline Generator - generate 12 professional LinkedIn headline options tailored to, online free. Free online, no sign-up. Works on any device."
+      desc="Generate professional LinkedIn headline options tailored to your role, skills and audience."
       icon="💼" iconBg="rgba(14,165,233,0.08)"
       category="ai" slug="ai-linkedin-headline-generator"
       faq={[

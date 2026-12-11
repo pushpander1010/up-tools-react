@@ -29,7 +29,7 @@ export default function golf_handicap_calculator() {
   return (
     <ToolLayout
       title="Golf Handicap Calculator"
-      desc="Golf Handicap Calculator - calculate your golf handicap index, course handicap, and, online free. Free online, instant results. No sign-up, works on mobile."
+      desc="Calculate your golf handicap index and course handicap from scores and course ratings."
       icon="⛳" iconBg="rgba(34,197,94,0.08)"
       category="sports" slug="golf-handicap-calculator"
       faq={[

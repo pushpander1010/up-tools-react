@@ -82,7 +82,7 @@ export default function fancy_text_generator() {
   return (
     <ToolLayout
       title="Fancy Text Generator"
-      desc="Fancy Text Generator - convert text to 15+ Unicode font styles instantly — Bold, Italic, Script,, online free. Free online, no sign-up. Works on any device."
+      desc="Convert plain text into stylish Unicode fonts like bold, italic, script and gothic for social posts."
       icon="✦" iconBg="rgba(168,85,247,0.08)"
       category="text" slug="fancy-text-generator"
       faq={[

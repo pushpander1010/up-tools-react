@@ -54,7 +54,7 @@ export default function cricket_run_rate() {
   return (
     <ToolLayout
       title="Cricket Run Rate Calculator"
-      desc="Cricket Run Rate Calculator - calculate required run rate, projected total, and target, online free. Free online, instant results. No sign-up, works on mobile."
+      desc="Calculate current and required run rates with projected totals for any cricket chase."
       icon="🏏" iconBg="rgba(34,197,94,0.08)"
       category="cricket" slug="cricket-run-rate"
       faq={[

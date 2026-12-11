@@ -123,7 +123,7 @@ export default function crypto_profitability() {
   return (
     <ToolLayout
       title="Crypto Mining Profitability Calculator"
-      desc="Crypto Mining Profitability Calculator - calculate mining profitability for BTC, LTC,, online free. Free online, instant results. No sign-up, works on mobile."
+      desc="Estimate crypto mining profitability for BTC, LTC and more from hashrate, power and pool fees."
       icon="⛏️" iconBg="rgba(245,158,11,0.08)"
       category="finance" slug="crypto-profitability"
       faq={[

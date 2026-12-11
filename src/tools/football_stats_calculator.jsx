@@ -39,7 +39,7 @@ export default function football_stats_calculator() {
   return (
     <ToolLayout
       title="Football Stats Calculator"
-      desc="Football Stats Calculator - calculate player performance metrics, completion, online free. Free online, instant results. No sign-up, works on mobile."
+      desc="Calculate football player performance metrics like completion rate, yards and efficiency scores."
       icon="🏈" iconBg="rgba(239,68,68,0.08)"
       category="sports" slug="football-stats-calculator"
       faq={[

@@ -67,7 +67,7 @@ export default function post_office_rd_calculator() {
   return (
     <ToolLayout
       title="Post Office RD Calculator"
-      desc="Post Office RD Calculator - calculate maturity amount for Recurring Deposits at Post, online free. Free online, instant results. No sign-up, works on mobile."
+      desc="Calculate the maturity value of a Post Office recurring deposit from monthly amount, rate and tenure."
       icon="🏦" iconBg="rgba(245,158,11,0.08)"
       category="finance" slug="post-office-rd-calculator"
       faq={[

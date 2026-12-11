@@ -36,7 +36,7 @@ export default function markup_margin_calculator() {
   return (
     <ToolLayout
       title="Markup vs Margin Calculator"
-      desc="Markup vs Margin Calculator - calculate markup, gross margin, profit and selling price, online free. Free online, instant results. No sign-up, works on mobile."
+      desc="Calculate markup, gross margin, profit, and selling price from cost in one step."
       icon="💲" iconBg="rgba(99,102,241,0.08)"
       category="finance" slug="markup-margin-calculator"
       faq={[

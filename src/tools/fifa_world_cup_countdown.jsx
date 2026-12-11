@@ -25,7 +25,7 @@ export default function fifa_world_cup_countdown() {
   return (
     <ToolLayout
       title="FIFA World Cup 2026 Results"
-      desc="FIFA World Cup 2026 Results - the 2026 FIFA World Cup has concluded. Spain beat Argentina 1-0 in, online free. Free online, no sign-up. Works on any device."
+      desc="Explore the FIFA World Cup 2026 final scorecard, tournament timeline, venues and key team statistics."
       icon="🏆" iconBg="rgba(234,179,8,0.08)"
       category="fifa" slug="fifa-world-cup-countdown"
       faq={[

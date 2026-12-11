@@ -49,7 +49,7 @@ export default function investment_return_calculator() {
   return (
     <ToolLayout
       title="Investment Return Calculator"
-      desc="Investment Return Calculator - calculate your investment returns with compound, online free. Free online, instant results. No sign-up, works on mobile."
+      desc="Estimate investment growth and total returns with compounding over your chosen time period."
       icon="📈" iconBg="rgba(34,197,94,0.08)"
       category="finance" slug="investment-return-calculator"
       faq={[

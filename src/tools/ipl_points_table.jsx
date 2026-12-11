@@ -46,7 +46,7 @@ export default function ipl_points_table() {
   return (
     <ToolLayout
       title="IPL 2025 Points Table"
-      desc="IPL 2025 Points Table - live standings, NRR, form, and playoff tracker for all 10 IPL teams, online free. Free online, no sign-up. Works on any device."
+      desc="Follow IPL 2025 standings with points, net run rate, form, and playoff scenarios."
       icon="🏆" iconBg="rgba(234,179,8,0.08)"
       category="sports" slug="ipl-points-table"
       faq={[

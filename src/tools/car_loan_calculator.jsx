@@ -39,7 +39,7 @@ export default function car_loan_calculator() {
   return (
     <ToolLayout
       title="Car Loan Calculator"
-      desc="Car Loan Calculator - calculate monthly car loan payments, total interest, and, online free. Free online, instant results. No sign-up, works on mobile."
+      desc="Estimate monthly car loan payments from price, down payment, trade-in, rate, term, tax and fees."
       icon="🚗" iconBg="rgba(245,158,11,0.08)"
       category="finance" slug="car-loan-calculator"
       faq={[

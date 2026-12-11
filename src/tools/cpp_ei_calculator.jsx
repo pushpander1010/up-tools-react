@@ -30,7 +30,7 @@ export default function cpp_ei_calculator() {
   return (
     <ToolLayout
       title="CPP & EI Deduction Calculator"
-      desc="CPP & EI Deduction Calculator - estimate CPP and EI payroll deductions based on annual, online free. Free online, instant results. No sign-up, works on mobile."
+      desc="Estimate Canadian CPP and EI payroll deductions from annual salary with current-year rates."
       icon="🍁" iconBg="rgba(220,38,38,0.08)"
       category="canada" slug="cpp-ei-calculator"
       faq={[

@@ -5,7 +5,7 @@ export default function facebook_video_downloader_hd() {
   return (
     <ToolLayout
       title="Facebook Video Downloader HD"
-      desc="Facebook Video Downloader HD - download videos from Facebook in HD quality. Works with feed videos,, online free. Free online in HD. No app or login needed."
+      desc="Save Facebook feed videos in HD through trusted download options, with no app or login required."
       icon="📘" iconBg="rgba(24,119,242,0.08)"
       category="social" slug="facebook-video-downloader-hd"
       faq={[

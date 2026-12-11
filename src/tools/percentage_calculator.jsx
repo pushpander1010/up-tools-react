@@ -37,7 +37,7 @@ export default function percentage_calculator_pro() {
   return (
     <ToolLayout
       title="Percentage Calculator"
-      desc="Percentage Calculator - calculate percentages, percentage change, and, online free. Free online, instant results. No sign-up, works on mobile."
+      desc="Calculate percentages, percentage change and reverse percentages instantly with clear step results."
       icon="%" iconBg="rgba(99,102,241,0.08)"
       category="math" slug="percentage-calculator"
       faq={[

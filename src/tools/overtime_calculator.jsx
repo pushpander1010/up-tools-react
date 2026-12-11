@@ -30,7 +30,7 @@ export default function overtime_calculator() {
   return (
     <ToolLayout
       title="Overtime Calculator"
-      desc="Overtime Calculator - calculate regular pay, overtime pay and total weekly earnings, online free. Free online, instant results. No sign-up, works on mobile."
+      desc="Calculate regular pay, overtime pay, and total weekly earnings from hours and rates."
       icon="💰" iconBg="rgba(234,179,8,0.08)"
       category="finance" slug="overtime-calculator"
       faq={[

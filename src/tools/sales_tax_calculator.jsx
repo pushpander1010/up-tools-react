@@ -85,7 +85,7 @@ export default function sales_tax_calculator() {
   return (
     <ToolLayout
       title="US Sales Tax Calculator"
-      desc="US Sales Tax Calculator - calculate sales tax for all 50 US states with accurate state, online free. Free online, instant results. No sign-up, works on mobile."
+      desc="Calculate US sales tax for all 50 states using accurate state and local rates on any amount."
       icon="🧾" iconBg="rgba(34,197,94,0.08)"
       category="finance" slug="sales-tax-calculator"
       faq={[

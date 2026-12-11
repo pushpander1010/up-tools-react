@@ -71,7 +71,7 @@ export default function text_repeater() {
   return (
     <ToolLayout
       title="Text Repeater"
-      desc="Text Repeater - repeat any text 1–1000× with custom separators and case transforms. Copy or, online free. Free online, no sign-up. Works on any device."
+      desc="Repeat any text up to 1000 times with custom separators and case transforms, then copy it instantly."
       icon="🔁" iconBg="rgba(99,102,241,0.08)"
       category="text" slug="text-repeater"
       faq={[

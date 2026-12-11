@@ -73,7 +73,7 @@ export default function whatsapp_font_formatter() {
   return (
     <ToolLayout
       title="WhatsApp Font Formatter"
-      desc="WhatsApp Font Formatter - type text and instantly preview bold, italic, strikethrough, monospace &, online free. Free online, no sign-up. Works on any device."
+      desc="Format WhatsApp text with bold, italic, strikethrough, and monospace, then copy it."
       icon="𝐖" iconBg="rgba(37,211,102,0.08)"
       category="whatsapp" slug="whatsapp-font-formatter"
       faq={[

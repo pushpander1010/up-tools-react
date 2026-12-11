@@ -130,7 +130,7 @@ export default function story_template_generator() {
   return (
     <ToolLayout
       title="Story Template Generator"
-      desc="Story Template Generator - create beautiful story templates for Instagram, WhatsApp, Snapchat,, online free. Free online, no sign-up. Works on any device."
+      desc="Create styled story templates for Instagram, WhatsApp, and Snapchat in seconds online."
       icon="🎨" iconBg="rgba(168,85,247,0.08)"
       category="social" slug="story-template-generator"
       faq={[

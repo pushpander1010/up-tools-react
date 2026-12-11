@@ -8,6 +8,13 @@ function normSlug(s) {
   return (s || '').replace(/^\/+|\/+$/g, '')
 }
 
+function pairHash(a, b) {
+  const key = [a, b].sort().join('|')
+  let h = 0
+  for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) | 0
+  return Math.abs(h)
+}
+
 function score(current, candidate) {
   let s = 0
   const curTags = new Set((current?.tags || []).map(t => t.toLowerCase()))
@@ -38,7 +45,8 @@ export default function RelatedTools({ currentSlug, category, limit = 8 }) {
     const curGame = GAMES.find(g => g.slug === gameShort)
     const sameCat = GAMES.filter(g => g.slug !== gameShort && curGame && g.cat === curGame.cat)
     const otherCat = GAMES.filter(g => g.slug !== gameShort && (!curGame || g.cat !== curGame.cat))
-    const relatedGames = [...sameCat, ...otherCat].slice(0, limit)
+    const byPair = (a, b) => pairHash(gameShort, a.slug) - pairHash(gameShort, b.slug)
+    const relatedGames = [...sameCat.sort(byPair), ...otherCat.sort(byPair)].slice(0, limit)
 
     return (
       <section
@@ -98,7 +106,7 @@ export default function RelatedTools({ currentSlug, category, limit = 8 }) {
     .filter(t => normSlug(t.slug) !== cleanSlug && normSlug(t.href) !== cleanSlug)
     .map(t => ({ t, s: score(current, t) }))
     .filter(x => x.s > 0)
-    .sort((a, b) => b.s - a.s)
+    .sort((a, b) => (b.s - a.s) || (pairHash(cleanSlug, normSlug(a.t.slug)) - pairHash(cleanSlug, normSlug(b.t.slug))))
 
   let related = scored.slice(0, limit).map(x => x.t)
 

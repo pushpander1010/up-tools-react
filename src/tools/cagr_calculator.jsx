@@ -26,7 +26,7 @@ export default function cagr_calculator() {
   return (
     <ToolLayout
       title="CAGR Calculator"
-      desc="CAGR Calculator - calculate Compound Annual Growth Rate (CAGR) for any investment. See, online free. Free online, instant results. No sign-up, works on mobile."
+      desc="Calculate the compound annual growth rate of any investment from starting value, end value and years held."
       icon="📈" iconBg="rgba(34,197,94,0.08)"
       category="finance" slug="cagr-calculator"
       faq={[

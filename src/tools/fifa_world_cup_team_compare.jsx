@@ -115,7 +115,7 @@ export default function fifa_world_cup_team_compare() {
   return (
     <ToolLayout
       title="FIFA World Cup 2026 Team Comparison"
-      desc="FIFA World Cup 2026 Team Comparison - compare FIFA World Cup 2026 national teams side-by-side. FIFA, online free. Free online, no sign-up. Works on any device."
+      desc="Compare two FIFA World Cup 2026 national teams side by side on squad strength, form and key stats."
       icon="📊" iconBg="rgba(99,102,241,0.08)"
       category="fifa" slug="fifa-world-cup-team-compare"
       faq={[

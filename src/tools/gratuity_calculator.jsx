@@ -34,7 +34,7 @@ export default function gratuity_calculator() {
   return (
     <ToolLayout
       title="Gratuity Calculator"
-      desc="Gratuity Calculator - calculate gratuity amount for Indian employees, online free. Free online, instant results. No sign-up, works on mobile."
+      desc="Calculate gratuity for Indian employees from monthly salary and years of service, with tax breakup."
       icon="💰" iconBg="rgba(234,179,8,0.08)"
       category="finance" slug="gratuity-calculator"
       faq={[

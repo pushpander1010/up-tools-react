@@ -40,7 +40,7 @@ export default function loan_comparison_calculator() {
   return (
     <ToolLayout
       title="Loan Comparison Calculator"
-      desc="Loan Comparison Calculator - compare two loans side by side — EMI, total interest and, online free. Free online, instant results. No sign-up, works on mobile."
+      desc="Compare two loans side by side by EMI, total interest and total cost to pick the cheaper option."
       icon="⚖️" iconBg="rgba(99,102,241,0.08)"
       category="finance" slug="loan-comparison-calculator"
       faq={[

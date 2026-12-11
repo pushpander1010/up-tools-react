@@ -98,7 +98,7 @@ export default function fifa_world_cup_match_simulator() {
   return (
     <ToolLayout
       title="FIFA World Cup 2026 Match Simulator"
-      desc="FIFA World Cup 2026 Match Simulator - simulate FIFA World Cup 2026 matches. Pick two teams,, online free. Free online, no sign-up. Works on any device."
+      desc="Simulate FIFA World Cup 2026 matches between any two teams with possession, shots and scorelines."
       icon="⚽" iconBg="rgba(34,197,94,0.08)"
       category="fifa" slug="fifa-world-cup-match-simulator"
       faq={[

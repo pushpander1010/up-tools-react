@@ -186,7 +186,7 @@ export default function crypto_prices() {
   return (
     <ToolLayout
       title="Crypto Prices Live"
-      desc="Crypto Prices Live - real-time cryptocurrency prices for 100 coins. Live market cap, volume,, online free. Free online, no sign-up. Works on any device."
+      desc="Track real-time cryptocurrency prices, market cap, and volume for the top 100 coins."
       icon="🪙" iconBg="rgba(245,158,11,0.08)"
       category="finance" slug="crypto-prices"
       faq={[

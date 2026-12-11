@@ -31,7 +31,7 @@ export default function rrsp_optimizer() {
   return (
     <ToolLayout
       title="RRSP Contribution Optimizer"
-      desc="RRSP Contribution Optimizer - estimate RRSP contribution impact, refund estimate, and remaining, online free. Free online, no sign-up. Works on any device."
+      desc="Estimate RRSP contribution impact, tax refund and remaining room from income and contributions."
       icon="🍁" iconBg="rgba(220,38,38,0.08)"
       category="canada" slug="rrsp-optimizer"
       faq={[

@@ -76,7 +76,7 @@ export default function ctc_salary_calculator() {
   return (
     <ToolLayout
       title="CTC to In-Hand Salary Calculator"
-      desc="CTC to In-Hand Salary Calculator - convert CTC to in-hand salary with PF, tax, online free. Free online, instant results. No sign-up, works on mobile."
+      desc="Convert CTC into estimated in-hand salary after PF, gratuity, and tax deductions."
       icon="💰" iconBg="rgba(245,158,11,0.08)"
       category="finance" slug="ctc-salary-calculator"
       faq={[

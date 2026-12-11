@@ -29,7 +29,7 @@ export default function home_equity_calculator() {
   return (
     <ToolLayout
       title="Home Equity Calculator"
-      desc="Home Equity Calculator - calculate how much equity you have in your home and track, online free. Free online, instant results. No sign-up, works on mobile."
+      desc="Calculate home equity, ownership percentage and borrowable amount from value and loan balance."
       icon="🏠" iconBg="rgba(99,102,241,0.08)"
       category="finance" slug="home-equity-calculator"
       faq={[

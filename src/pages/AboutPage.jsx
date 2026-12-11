@@ -2,10 +2,10 @@ import { Helmet } from 'react-helmet-async'
 import { Link } from 'react-router-dom'
 
 const STATS = [
-  { value: '500+', label: 'Free tools' },
-  { value: '49', label: 'Games' },
+  { value: '570+', label: 'Free tools' },
+  { value: '50+', label: 'Games' },
   { value: '0', label: 'Accounts required' },
-  { value: '<80KB', label: 'Typical page weight' },
+  { value: '100%', label: 'Free access' },
 ]
 
 const HIGHLIGHTS = [
@@ -13,14 +13,14 @@ const HIGHLIGHTS = [
   { icon: '☁️', title: 'CDN + Caching', desc: 'Assets are versioned and served from the edge so pages load fast and updates never break your cache.' },
   { icon: '♿', title: 'Accessible', desc: 'Semantic HTML, keyboard shortcuts, and high-contrast themes that respect prefers-reduced-motion.' },
   { icon: '🔗', title: 'Shareable', desc: 'Most tools support share links so you can save your inputs or send results in one tap.' },
-  { icon: '🔒', title: 'No logins', desc: 'No sign-up, no tracking of your calculations. Your data stays on your device.' },
+  { icon: '🔒', title: 'No logins', desc: 'Most calculations run locally. Tools that need live rates, AI, or external lookups use the network requests required for that feature.' },
   { icon: '🇮🇳', title: 'India-focused', desc: 'Income Tax, GST, EMI, SIP, IFSC, PAN and more — built for everyday tasks in India and beyond.' },
 ]
 
 const FAQS = [
   { q: 'Are my inputs private?', a: 'Yes. Most tools run entirely in your browser; data never leaves your device. Network calls are used only for tools that require lookups (e.g., IFSC).' },
   { q: 'Which finance tools are available?', a: 'Income Tax, GST, EMI, SIP, and Currency Converter with INR support. Results load instantly and can be shared via link.' },
-  { q: 'Do I need an account?', a: 'No. UpTools requires no sign-up and stores nothing on our servers about your calculations.' },
+  { q: 'Do I need an account?', a: 'No account is required. Server-backed features process the data needed to fulfil the request; browser drafts remain on your device.' },
 ]
 
 export default function AboutPage() {
@@ -28,7 +28,7 @@ export default function AboutPage() {
     <>
       <Helmet>
         <title>About UpTools - Privacy-First Free Web Tools</title>
-        <meta name="description" content="UpTools is a fast, privacy-first collection of 500+ free web tools and 49 games. Calculate tax, GST, EMI and SIP; convert currency; validate PAN; format JSON; and more — no logins, instant results." />
+        UpTools offers 570+ free web tools and 50+ games. Calculate tax, GST, EMI and SIP; convert currency; validate PAN; format JSON; and more — no login required.
         <link rel="canonical" href="https://www.uptools.in/about/" />
         <meta property="og:title" content="About UpTools - Fast, Privacy-First Web Tools" />
         <meta property="og:description" content="Free calculators, converters, JSON/text utilities, and games. No logins, instant results. Learn more about our approach and privacy." />
@@ -69,6 +69,13 @@ export default function AboutPage() {
       <section className="glass p-6 mb-6">
         <h2 className="text-lg font-bold text-white mb-2">What is UpTools?</h2>
         <p className="text-sm text-slate-400 leading-relaxed">UpTools is a lightweight toolkit designed to run smoothly on any device. Most tools run entirely in your browser, so your data never leaves your device (exceptions: lookups like IFSC). That means instant results and maximum privacy.</p>
+      </section>
+
+      {/* Editorial policy */}
+      <section id="editorial-policy" className="glass p-6 mb-6">
+        <h2 className="text-lg font-bold text-white mb-2">Editorial policy</h2>
+        <p className="text-sm text-slate-400 leading-relaxed mb-3">UpTools Editorial publishes practical guides and interactive tools. Articles provide general information, not financial, legal, medical, or professional advice. Check current official sources before acting on time-sensitive information.</p>
+        <p className="text-sm text-slate-400 leading-relaxed">We distinguish local browser processing from server-backed features and do not fabricate expert reviews, citations, or user results. Report an error through the <Link to="/contact/" className="text-indigo-400 hover:text-indigo-300">contact page</Link> so it can be corrected.</p>
       </section>
 
       {/* Highlights */}

@@ -87,7 +87,7 @@ Use clear formatting with headings and bullet points.`
   return (
     <ToolLayout
       title="AI Budget Planner"
-      desc="AI Budget Planner - get a personalized monthly budget with AI. Enter income and expenses for a, online free. Free online, no sign-up. Works on any device."
+      desc="Build a personalized monthly budget from your income, expenses and savings goals with AI guidance."
       icon="💰" iconBg="rgba(245,158,11,0.08)"
       category="ai" slug="ai-budget-planner"
       faq={[

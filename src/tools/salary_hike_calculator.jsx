@@ -27,7 +27,7 @@ export default function salary_hike_calculator() {
   return (
     <ToolLayout
       title="Salary Hike Calculator"
-      desc="Salary Hike Calculator - calculate your new salary after a percentage hike. See, online free. Free online, instant results. No sign-up, works on mobile."
+      desc="Calculate your new salary, raise amount and percentage change after an appraisal or job offer."
       icon="💸" iconBg="rgba(34,197,94,0.08)"
       category="finance" slug="salary-hike-calculator"
       faq={[

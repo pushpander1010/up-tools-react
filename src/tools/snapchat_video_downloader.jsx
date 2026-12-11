@@ -31,7 +31,7 @@ export default function snapchat_video_downloader() {
   return (
     <ToolLayout
       title="Snapchat Video Downloader"
-      desc="Snapchat Video Downloader - learn how to save Snapchat videos, snaps, and stories — step-by-step guide, online free. Free online in HD. No app or login needed."
+      desc="Follow a step-by-step guide to saving Snapchat videos, snaps and stories safely to your device."
       icon="👻" iconBg="rgba(255,252,0,0.08)"
       category="social" slug="snapchat-video-downloader"
       faq={[

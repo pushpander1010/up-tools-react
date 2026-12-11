@@ -101,7 +101,7 @@ export default function fifa_world_cup_venues() {
   return (
     <ToolLayout
       title="FIFA World Cup 2026 Venues & Stadiums Guide"
-      desc="FIFA World Cup 2026 Venues & Stadiums Guide - complete guide to all 16 FIFA World Cup 2026 venues., online free. Free online, no sign-up. Works on any device."
+      desc="Explore all 16 FIFA World Cup 2026 stadiums with cities, capacities, and match details."
       icon="🏟️" iconBg="rgba(59,130,246,0.08)"
       category="fifa" slug="fifa-world-cup-venues"
       faq={[

@@ -48,7 +48,7 @@ export default function language_detector() {
   return (
     <ToolLayout
       title="Language Detector"
-      desc="Language Detector - detect the language of any text using pattern analysis. Supports 14+ languages, online free. Free online, no sign-up. Works on any device."
+      desc="Detect the language of any pasted text with pattern analysis across more than 14 languages."
       icon="🌍" iconBg="rgba(99,102,241,0.08)"
       category="text" slug="language-detector"
       faq={[

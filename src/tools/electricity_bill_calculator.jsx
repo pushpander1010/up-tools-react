@@ -40,7 +40,7 @@ export default function electricity_bill_calculator() {
   return (
     <ToolLayout
       title="Electricity Bill Calculator"
-      desc="Electricity Bill Calculator - calculate your electricity bill based on slab rates, online free. Free online, instant results. No sign-up, works on mobile."
+      desc="Estimate your electricity bill from units consumed using slab-wise rate calculation."
       icon="⚡" iconBg="rgba(234,179,8,0.08)"
       category="finance" slug="electricity-bill-calculator"
       faq={[

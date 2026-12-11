@@ -69,7 +69,7 @@ export default function public_holidays() {
   return (
     <ToolLayout
       title="Public Holidays"
-      desc="Public Holidays - public holidays for 206 countries by year. Search national, regional, and bank, online free. Free online, no sign-up. Works on any device."
+      desc="Browse public holidays for 206 countries by year, including national, regional and bank holidays."
       icon="🎉" iconBg="rgba(245,158,11,0.08)"
       category="tools" slug="public-holidays"
       faq={[

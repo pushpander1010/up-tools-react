@@ -123,7 +123,7 @@ export default function timezone_converter() {
   return (
     <ToolLayout
       title="Time Zone Converter"
-      desc="Time Zone Converter - convert times between world time zones. Find meeting overlaps and compare, online free. Free online, instant results. No sign-up needed."
+      desc="Convert times between world time zones and spot overlapping meeting hours across cities."
       icon="🕐" iconBg="rgba(245,158,11,0.08)"
       category="networking" slug="timezone-converter"
       faq={[

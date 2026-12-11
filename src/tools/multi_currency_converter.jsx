@@ -63,7 +63,7 @@ export default function multi_currency_converter() {
   return (
     <ToolLayout
       title="Multi-Currency Converter"
-      desc="Multi-Currency Converter - convert between 150+ currencies with real-time exchange rates., online free. Free online, instant results. No sign-up needed."
+      desc="Convert between 150+ world currencies using current exchange rates for any amount."
       icon="💱" iconBg="rgba(234,179,8,0.08)"
       category="finance" slug="multi-currency-converter"
       faq={[

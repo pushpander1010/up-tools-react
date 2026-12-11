@@ -38,7 +38,7 @@ export default function mortgage_calculator() {
   return (
     <ToolLayout
       title="Mortgage Calculator"
-      desc="Mortgage Calculator - calculate monthly mortgage payments, total interest, and loan, online free. Free online, instant results. No sign-up, works on mobile."
+      desc="Estimate monthly mortgage payments, total interest and payoff schedule for any home loan."
       icon="🏠" iconBg="rgba(34,197,94,0.08)"
       category="finance" slug="mortgage-calculator"
       faq={[

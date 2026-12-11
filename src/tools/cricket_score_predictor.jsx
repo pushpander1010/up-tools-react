@@ -63,7 +63,7 @@ export default function cricket_score_predictor() {
   return (
     <ToolLayout
       title="Cricket Score Predictor"
-      desc="Cricket Score Predictor - predict match outcome, win probability, and projected score based on, online free. Free online, no sign-up. Works on any device."
+      desc="Estimate win probability and projected scores from current match situation inputs."
       icon="📊" iconBg="rgba(6,182,212,0.08)"
       category="cricket" slug="cricket-score-predictor"
       faq={[

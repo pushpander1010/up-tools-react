@@ -30,7 +30,7 @@ export default function vehicle_import_duty_estimator() {
   return (
     <ToolLayout
       title="Vehicle Import Duty Estimator"
-      desc="Vehicle Import Duty Estimator - estimate vehicle import duty and taxes for Canada. Quick guide, online free. Free online, no sign-up. Works on any device."
+      desc="Estimate Canadian vehicle import duty and taxes from vehicle value and province details."
       icon="🍁" iconBg="rgba(220,38,38,0.08)"
       category="canada" slug="vehicle-import-duty-estimator"
       faq={[

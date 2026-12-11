@@ -114,7 +114,7 @@ export default function chat_export_analyzer() {
   return (
     <ToolLayout
       title="WhatsApp Chat Export Analyzer"
-      desc="WhatsApp Chat Export Analyzer - paste or upload your exported WhatsApp chat (.txt) to see stats:, online free. Free online, no sign-up. Works on any device."
+      desc="Analyze an exported WhatsApp chat file to reveal message counts, top senders and activity trends."
       icon="📊" iconBg="rgba(37,211,102,0.08)"
       category="whatsapp" slug="chat-export-analyzer"
       faq={[

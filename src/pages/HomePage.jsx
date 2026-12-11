@@ -178,14 +178,14 @@ export default function HomePage() {
   return (
     <>
       <Helmet>
-        <title>UpTools — 570+ Free Online Calculators, AI Tools, Converters &amp; Games</title>
+        <title>UpTools — 570+ Free Online Tools, Calculators &amp; Games</title>
         <meta
           name="description"
-          content="570+ free online calculators (Income Tax, GST, EMI, SIP, Gold Rate), converters, AI writing tools, developer utilities, and 50 browser games. Instant, privacy-first, no sign-up."
+          content="Use 570+ free calculators, converters, AI tools, developer utilities and 50 browser games, including Income Tax, GST, EMI, SIP and live gold rates."
         />
         <link rel="canonical" href="https://www.uptools.in/" />
         <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large" />
-        <meta property="og:title" content="UpTools — 570+ Free Online Calculators, AI Tools, Converters & Games" />
+        <meta property="og:title" content="UpTools — 570+ Free Online Tools, Calculators & Games" />
         <meta
           property="og:description"
           content="570+ free online tools: Income Tax, GST, EMI, SIP calculators, live gold & stock rates, AI tools, developer utilities, and 50 browser games."

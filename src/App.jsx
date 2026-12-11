@@ -65,6 +65,16 @@ const HNCKER_CANONICAL = new Set([
   'sherlock', 'sqlmap', 'subfinder', 'theharvester', 'whatsosint', 'wireshark',
 ])
 
+const CANONICAL_TOOL_REDIRECTS = {
+  'random-password-generator': '/password-generator/',
+  'facebook-video-downloader-hd': '/facebook-video-downloader/',
+  'calorie-intake-calculator': '/calorie-calculator/',
+  'character-counter': '/word-counter/',
+  'home-loan-prepayment-calculator': '/home-loan-prepay-calculator/',
+  'chat-export-analyzer': '/whatsapp-chat-analyzer/',
+  'regex-tester': '/regex-visualizer/',
+}
+
 // Dynamic tool component loader
 function ToolRoute() {
   const location = useLocation()
@@ -73,7 +83,8 @@ function ToolRoute() {
   const [notFound, setNotFound] = useState(false)
 
   const twin = slug.match(/^hackolution\/([^/]+)$/)
-  const isCanonicalRedirect = !!(twin && HNCKER_CANONICAL.has(twin[1]))
+  const canonicalTool = CANONICAL_TOOL_REDIRECTS[slug]
+  const isCanonicalRedirect = !!((twin && HNCKER_CANONICAL.has(twin[1])) || canonicalTool)
 
   useEffect(() => {
     if (isCanonicalRedirect) return
@@ -91,6 +102,7 @@ function ToolRoute() {
   if (twin && HNCKER_CANONICAL.has(twin[1])) {
     return <Navigate to={`/hncker/${twin[1]}/`} replace />
   }
+  if (canonicalTool) return <Navigate to={canonicalTool} replace />
 
   if (notFound) {
     return (

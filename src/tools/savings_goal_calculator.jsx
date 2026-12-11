@@ -65,7 +65,7 @@ export default function savings_goal_calculator() {
   return (
     <ToolLayout
       title="Savings Goal Calculator"
-      desc="Savings Goal Calculator - calculate how long it takes to reach your savings goal or, online free. Free online, instant results. No sign-up, works on mobile."
+      desc="Find how long it takes to reach a savings goal or what to save monthly, with interest included."
       icon="💰" iconBg="rgba(245,158,11,0.08)"
       category="finance" slug="savings-goal-calculator"
       faq={[

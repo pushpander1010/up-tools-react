@@ -39,7 +39,7 @@ export default function canada_mortgage_affordability() {
   return (
     <ToolLayout
       title="Mortgage Affordability (Canada)"
-      desc="Mortgage Affordability (Canada) - estimate Canadian mortgage affordability using basic GDS/TDS, online free. Free online, no sign-up. Works on any device."
+      desc="Estimate Canadian mortgage affordability from income, debts, and GDS/TDS ratios."
       icon="🍁" iconBg="rgba(220,38,38,0.08)"
       category="canada" slug="canada-mortgage-affordability"
       faq={[

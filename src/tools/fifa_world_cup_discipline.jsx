@@ -73,7 +73,7 @@ export default function fifa_world_cup_discipline() {
   return (
     <ToolLayout
       title="FIFA World Cup 2026 Discipline Tracker"
-      desc="FIFA World Cup 2026 Discipline Tracker - track yellow cards, red cards, and fair play points across, online free. Free online, no sign-up. Works on any device."
+      desc="Track FIFA World Cup 2026 yellow cards, red cards and fair-play points across teams and players."
       icon="🟨" iconBg="rgba(234,179,8,0.08)"
       category="fifa" slug="fifa-world-cup-discipline"
       faq={FAQ_DATA.map(f => ({ q: f.q, a: f.a }))}

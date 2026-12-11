@@ -7,7 +7,6 @@ const __dirname = dirname(fileURLToPath(import.meta.url))
 const root = join(__dirname, '..')
 const tools = JSON.parse(readFileSync(join(root, 'src/data/tools.json'), 'utf8')).tools
 
-const today = new Date().toISOString().slice(0, 10)
 const SITE = 'https://www.uptools.in'
 
 function mapSlug(slug) {
@@ -47,7 +46,7 @@ try {
   const blogList = Array.isArray(blogs) ? blogs : (blogs.blogs || [])
   urls.push({ loc: `${SITE}/blogs/`, priority: '0.7', freq: 'daily' })
   for (const b of blogList) {
-    if (b.slug) urls.push({ loc: `${SITE}/blogs/${b.slug}/`, priority: '0.7', freq: 'weekly', lastmod: b.date || today })
+    if (b.slug) urls.push({ loc: `${SITE}/blogs/${b.slug}/`, priority: '0.7', freq: 'weekly', lastmod: b.date })
   }
 } catch (e) { console.warn('blogs.json not found for sitemap', e.message) }
 
@@ -141,7 +140,7 @@ for (const [path, priority] of [['hncker', '0.7'], ['hackolution', '0.7'], ['hac
 
 const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${urls.map(u => `  <url><loc>${u.loc}</loc><lastmod>${u.lastmod || today}</lastmod><changefreq>${u.freq}</changefreq><priority>${u.priority}</priority></url>`).join('\n')}
+${urls.map(u => `  <url><loc>${u.loc}</loc>${u.lastmod ? `<lastmod>${u.lastmod}</lastmod>` : ''}<changefreq>${u.freq}</changefreq><priority>${u.priority}</priority></url>`).join('\n')}
 </urlset>
 `
 

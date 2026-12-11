@@ -47,7 +47,7 @@ export default function emi_calculator() {
   return (
     <ToolLayout
       title="EMI Calculator"
-      desc="EMI Calculator - calculate EMI for home loan, car loan, personal loan. See, online free. Free online, instant results. No sign-up, works on mobile."
+      desc="Calculate monthly EMI, total interest and total payment for home, car and personal loans instantly."
       icon="📊" iconBg="rgba(34,197,94,0.08)"
       category="finance" slug="emi-calculator"
       faq={[

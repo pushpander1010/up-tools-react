@@ -40,3 +40,19 @@
 /hackolution/whatsosint/ /hncker/whatsosint/ 301
 /hackolution/wireshark /hncker/wireshark/ 301
 /hackolution/wireshark/ /hncker/wireshark/ 301
+
+# Same-intent duplicate tools consolidated after component comparison.
+/random-password-generator /password-generator/ 301
+/random-password-generator/ /password-generator/ 301
+/facebook-video-downloader-hd /facebook-video-downloader/ 301
+/facebook-video-downloader-hd/ /facebook-video-downloader/ 301
+/calorie-intake-calculator /calorie-calculator/ 301
+/calorie-intake-calculator/ /calorie-calculator/ 301
+/character-counter /word-counter/ 301
+/character-counter/ /word-counter/ 301
+/home-loan-prepayment-calculator /home-loan-prepay-calculator/ 301
+/home-loan-prepayment-calculator/ /home-loan-prepay-calculator/ 301
+/chat-export-analyzer /whatsapp-chat-analyzer/ 301
+/chat-export-analyzer/ /whatsapp-chat-analyzer/ 301
+/regex-tester /regex-visualizer/ 301
+/regex-tester/ /regex-visualizer/ 301

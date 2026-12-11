@@ -54,7 +54,7 @@ export default function age_calculator_by_date() {
   return (
     <ToolLayout
       title="Age Calculator by Date"
-      desc="Age Calculator by Date - calculate your exact age in years, months, and days. Find, online free. Free online, instant results. No sign-up, works on mobile."
+      desc="Find your exact age in years, months, and days from any birth date through to today."
       icon="🎂" iconBg="rgba(245,158,11,0.08)"
       category="health" slug="age-calculator-by-date"
       faq={[

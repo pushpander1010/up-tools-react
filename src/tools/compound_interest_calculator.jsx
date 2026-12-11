@@ -49,7 +49,7 @@ export default function compound_interest_calculator() {
   return (
     <ToolLayout
       title="Compound Interest Calculator"
-      desc="Compound Interest Calculator - calculate compound interest with monthly contributions., online free. Free online, instant results. No sign-up, works on mobile."
+      desc="Calculate compound interest growth with monthly contributions, rate and compounding frequency."
       icon="📈" iconBg="rgba(245,158,11,0.08)"
       category="finance" slug="compound-interest-calculator"
       faq={[

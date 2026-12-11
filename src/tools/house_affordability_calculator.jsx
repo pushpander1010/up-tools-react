@@ -56,7 +56,7 @@ export default function house_affordability_calculator() {
   return (
     <ToolLayout
       title="House Affordability Calculator"
-      desc="House Affordability Calculator - calculate how much house you can afford based on, online free. Free online, instant results. No sign-up, works on mobile."
+      desc="Find how much house you can afford from income, debts, down payment and loan terms."
       icon="🏡" iconBg="rgba(34,197,94,0.08)"
       category="finance" slug="house-affordability-calculator"
       faq={[

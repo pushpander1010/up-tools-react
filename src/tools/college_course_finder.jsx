@@ -37,7 +37,7 @@ export default function college_course_finder() {
   return (
     <ToolLayout
       title="College Course Finder After 12th"
-      desc="College Course Finder After 12th - find suitable college courses after Class 12 based on stream,, online free. Free online, instant results. No login needed."
+      desc="Find suitable college courses after Class 12 by filtering streams, interests and eligibility in one quick search."
       icon="🎓" iconBg="rgba(99,102,241,0.08)"
       category="education" slug="college-course-finder"
       faq={[

@@ -63,7 +63,7 @@ export default function debt_payoff_calculator() {
   return (
     <ToolLayout
       title="Debt Payoff Calculator"
-      desc="Debt Payoff Calculator - calculate how fast you can become debt-free. Compare snowball, online free. Free online, instant results. No sign-up, works on mobile."
+      desc="Plan your route to debt freedom by comparing snowball and avalanche payoff schedules with interest costs."
       icon="💳" iconBg="rgba(245,158,11,0.08)"
       category="finance" slug="debt-payoff-calculator"
       faq={[

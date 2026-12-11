@@ -40,7 +40,7 @@ export default function sip_step_up_calculator() {
   return (
     <ToolLayout
       title="SIP Step-Up Calculator"
-      desc="SIP Step-Up Calculator - compare regular SIP vs step-up SIP. See how increasing your, online free. Free online, instant results. No sign-up, works on mobile."
+      desc="Compare regular SIP with step-up SIP to see how yearly increases grow your mutual fund corpus."
       icon="🚀" iconBg="rgba(34,197,94,0.08)"
       category="finance" slug="sip-step-up-calculator"
       faq={[

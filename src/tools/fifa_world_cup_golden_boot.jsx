@@ -58,7 +58,7 @@ export default function fifa_world_cup_golden_boot() {
   return (
     <ToolLayout
       title="FIFA World Cup 2026 Golden Boot"
-      desc="FIFA World Cup 2026 Golden Boot - top scorers of the 2026 FIFA World Cup. Goals, assists, and, online free. Free online, no sign-up. Works on any device."
+      desc="Track the FIFA World Cup 2026 scoring race with goals and assists for top players."
       icon="🥇" iconBg="rgba(234,179,8,0.08)"
       category="fifa" slug="fifa-world-cup-golden-boot"
       faq={[

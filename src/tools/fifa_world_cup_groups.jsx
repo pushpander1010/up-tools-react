@@ -38,7 +38,7 @@ export default function fifa_world_cup_groups() {
   return (
     <ToolLayout
       title="FIFA World Cup 2026 Groups & Standings"
-      desc="FIFA World Cup 2026 Groups & Standings - complete group stage table for all 12 groups with live, online free. Free online, no sign-up. Works on any device."
+      desc="View all twelve FIFA World Cup 2026 group tables with fixtures, points and live standings."
       icon="📊" iconBg="rgba(59,130,246,0.08)"
       category="fifa" slug="fifa-world-cup-groups"
       faq={[

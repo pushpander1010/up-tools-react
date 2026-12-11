@@ -70,7 +70,7 @@ export default function tds_calculator() {
   return (
     <ToolLayout
       title="TDS Calculator"
-      desc="TDS Calculator - calculate Tax Deducted at Source (TDS) for salary, rent, interest,, online free. Free online, instant results. No sign-up, works on mobile."
+      desc="Calculate Tax Deducted at Source on salary, rent, and interest with slab-wise TDS estimates."
       icon="📊" iconBg="rgba(99,102,241,0.08)"
       category="finance" slug="tds-calculator"
       faq={[

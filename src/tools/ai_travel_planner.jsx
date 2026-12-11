@@ -65,7 +65,7 @@ Requirements:
   return (
     <ToolLayout
       title="AI Travel Planner"
-      desc="AI Travel Planner - get a personalized day-by-day travel itinerary with AI. Enter your destination,, online free. Free online, no sign-up. Works on any device."
+      desc="Generate a personalized day-by-day travel itinerary from your destination, interests and budget."
       icon="✈️" iconBg="rgba(6,182,212,0.08)"
       category="ai" slug="ai-travel-planner"
       faq={[

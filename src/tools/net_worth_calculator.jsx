@@ -33,7 +33,7 @@ export default function net_worth_calculator() {
   return (
     <ToolLayout
       title="Net Worth Calculator"
-      desc="Net Worth Calculator - calculate your net worth by adding assets and subtracting, online free. Free online, instant results. No sign-up, works on mobile."
+      desc="Calculate net worth by adding assets and subtracting liabilities in one clear summary."
       icon="💰" iconBg="rgba(34,197,94,0.08)"
       category="finance" slug="net-worth-calculator"
       faq={[

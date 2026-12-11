@@ -61,7 +61,7 @@ export default function tool_401k_calculator() {
   return (
     <ToolLayout
       title="401k Calculator"
-      desc="401k Calculator - calculate your 401k retirement savings with employer match, tax, online free. Free online, instant results. No sign-up, works on mobile."
+      desc="Project your 401(k) retirement savings including employer match and contribution growth."
       icon="💰" iconBg="rgba(234,179,8,0.08)"
       category="finance" slug="401k-calculator"
       faq={[

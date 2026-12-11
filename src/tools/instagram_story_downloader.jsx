@@ -35,7 +35,7 @@ export default function instagram_story_downloader() {
   return (
     <ToolLayout
       title="Instagram Story Downloader"
-      desc="Instagram Story Downloader - download Instagram stories, reels, and posts — save photos and videos, online free. Free online in HD. No app or login needed."
+      desc="Preview Instagram stories, reels, and posts from a link to view and save media easily."
       icon="📥" iconBg="rgba(236,72,153,0.08)"
       category="social" slug="instagram-story-downloader"
       faq={[

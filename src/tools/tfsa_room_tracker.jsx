@@ -46,7 +46,7 @@ export default function tfsa_room_tracker() {
   return (
     <ToolLayout
       title="TFSA Room Tracker"
-      desc="TFSA Room Tracker - estimate TFSA contribution room using yearly limits, contributions,, online free. Free online, no sign-up. Works on any device."
+      desc="Estimate your TFSA contribution room from yearly limits and past contributions made."
       icon="🍁" iconBg="rgba(220,38,38,0.08)"
       category="canada" slug="tfsa-room-tracker"
       faq={[

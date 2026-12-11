@@ -49,7 +49,7 @@ export default function basketball_stats_calculator() {
   return (
     <ToolLayout
       title="Basketball Stats Calculator"
-      desc="Basketball Stats Calculator - calculate shooting percentages, True Shooting %, and, online free. Free online, instant results. No sign-up, works on mobile."
+      desc="Calculate basketball shooting percentages, true shooting, and efficiency stats fast."
       icon="🏀" iconBg="rgba(234,88,12,0.08)"
       category="sports" slug="basketball-stats-calculator"
       faq={[

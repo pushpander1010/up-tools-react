@@ -13,7 +13,7 @@ export default function avengers_doomsday_cast() {
   return (
     <ToolLayout
       title="Avengers: Doomsday Cast"
-      desc="Avengers Doomsday Cast - the biggest ensemble in MCU history. Here is the rundown of who is confirmed and what to expect from the Doomsday cast, online free."
+      desc="See the confirmed Avengers: Doomsday cast and which Marvel characters each actor is playing."
       icon="🦸" iconBg="rgba(244,63,94,0.08)"
       category="fun" slug="avengers-doomsday-cast"
       faq={[

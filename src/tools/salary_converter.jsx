@@ -47,7 +47,7 @@ export default function salary_converter() {
   return (
     <ToolLayout
       title="Salary Converter"
-      desc="Salary Converter - convert salary between hourly, daily, weekly, monthly and annual pay. Useful, online free. Free online, instant results. No sign-up needed."
+      desc="Convert salary between hourly, daily, weekly, monthly and annual pay, including overtime equivalents."
       icon="💼" iconBg="rgba(99,102,241,0.08)"
       category="finance" slug="salary-converter"
       faq={[

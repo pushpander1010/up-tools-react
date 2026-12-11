@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { Helmet } from 'react-helmet-async'
 import blogsData from '../data/blogs.json'
+import { relatedBlogs } from '../data/blog-links.mjs'
 import FAQ from '../components/FAQ'
 import GameAdSlot from '../components/GameAdSlot'
 import { AD_SLOTS } from '../config/ads'
@@ -24,7 +25,7 @@ export default function BlogPostPage() {
   const idx = blogsData.findIndex(b => b.slug === slug)
   const prev = idx > 0 ? blogsData[idx - 1] : null
   const next = idx < blogsData.length - 1 ? blogsData[idx + 1] : null
-  const related = blogsData.filter(b => b.slug !== slug).slice(0, 3)
+  const related = relatedBlogs(blog, blogsData, 3)
 
   const url = `https://www.uptools.in/blogs/${blog.slug}/`
   const ogImage = blog.coverImage || '/assets/og/default.png'
@@ -37,7 +38,7 @@ export default function BlogPostPage() {
     image: `https://www.uptools.in${ogImage}`,
     datePublished: blog.date,
     dateModified: blog.date,
-    author: { '@type': 'Organization', name: 'UpTools', url: 'https://www.uptools.in/' },
+    author: { '@type': 'Organization', name: 'UpTools Editorial', url: 'https://www.uptools.in/about/#editorial-policy' },
     publisher: { '@type': 'Organization', name: 'UpTools', logo: { '@type': 'ImageObject', url: 'https://www.uptools.in/assets/logo/uptools-logo.svg' } },
     mainEntityOfPage: { '@type': 'WebPage', '@id': url },
     keywords: (blog.keywords || blog.tags || []).join(', '),
@@ -116,7 +117,7 @@ export default function BlogPostPage() {
         <p className="text-sm sm:text-base text-slate-400 leading-relaxed max-w-3xl mb-4">{blog.desc}</p>
         <div className="flex items-center gap-3 text-xs text-slate-500">
           <span className="w-7 h-7 rounded-full bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center text-white font-bold text-xs">U</span>
-          <span className="text-slate-300 font-medium">{blog.author}</span>
+          <Link to="/about/#editorial-policy" className="text-slate-300 font-medium hover:text-indigo-300">{blog.author}</Link>
           <span>•</span>
           <span>{blog.readTime}</span>
         </div>

@@ -66,7 +66,7 @@ export default function fantasy_sports_calculator() {
   return (
     <ToolLayout
       title="Fantasy Sports Calculator"
-      desc="Fantasy Sports Calculator - calculate fantasy points for cricket, football, basketball, online free. Free online, instant results. No sign-up, works on mobile."
+      desc="Calculate fantasy points for cricket, football, and basketball from match performances."
       icon="⭐" iconBg="rgba(234,179,8,0.08)"
       category="utility" slug="fantasy-sports-calculator"
       faq={[
