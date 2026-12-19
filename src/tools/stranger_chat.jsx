@@ -165,6 +165,343 @@ async function decText(aesKey, ivB64, dataB64) {
   return new TextDecoder().decode(pt)
 }
 
+function PenGlyph({ size = 18 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M12 20h9" /><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
+    </svg>
+  )
+}
+function DiceGlyph({ size = 18 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <rect x="3" y="3" width="18" height="18" rx="4" />
+      <circle cx="8.5" cy="8.5" r="1.1" fill="currentColor" stroke="none" /><circle cx="15.5" cy="8.5" r="1.1" fill="currentColor" stroke="none" />
+      <circle cx="12" cy="12" r="1.1" fill="currentColor" stroke="none" />
+      <circle cx="8.5" cy="15.5" r="1.1" fill="currentColor" stroke="none" /><circle cx="15.5" cy="15.5" r="1.1" fill="currentColor" stroke="none" />
+    </svg>
+  )
+}
+function FlipGlyph({ size = 16 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M21 12a9 9 0 1 1-3-6.7L21 8" /><path d="M21 3v5h-5" />
+    </svg>
+  )
+}
+function CloseGlyph({ size = 18 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden="true">
+      <path d="M18 6L6 18M6 6l12 12" />
+    </svg>
+  )
+}
+
+const ICEBREAKERS = [
+  'If you could teleport anywhere in India right now, where would you go?',
+  'What is the one food you can never say no to?',
+  'Which song is stuck in your head these days?',
+  'Tea or coffee — and how do you like it?',
+  'What is the most useless talent you have?',
+  'If you got ₹1 crore today, what is the first thing you would buy?',
+  'Which movie can you watch again and again?',
+  'What is your favourite time of the day and why?',
+  'If you could learn one skill instantly, what would it be?',
+  'Which city do you live in — without telling the exact area?',
+  'What is the best advice you have ever received?',
+  'iPhone or Android? Be honest.',
+  'What is one app you open every single day?',
+  'If your life had a background song, which one would it be?',
+  'What is something you believed as a kid that was totally wrong?',
+  'Monsoon or winter — which one do you love more?',
+  'What is the last thing that made you laugh out loud?',
+  'If you could have dinner with any celebrity, who would it be?',
+  'What is your go-to midnight snack?',
+  'Cricket or football — pick one, no excuses.',
+  'What is one place in your city a visitor must try?',
+  'Which emoji describes your mood right now?',
+  'If tomorrow was a holiday, what would you do?',
+  'What is the weirdest dream you still remember?',
+  'Which superpower would you choose: flying or invisibility?',
+  'What is one thing on your bucket list?',
+  'What is the best street food you have ever eaten?',
+  'If you could restart this chat, what would you say first?',
+]
+
+// In-app camera: live preview, flip, simple filters, retake/send — never
+// leaves the page (falls back to the native picker only if the browser blocks it).
+function CameraSnap({ onClose, onSend, onPickFile }) {
+  const videoRef = useRef(null)
+  const streamRef = useRef(null)
+  const [facing, setFacing] = useState('environment')
+  const [ready, setReady] = useState(false)
+  const [err, setErr] = useState('')
+  const [shot, setShot] = useState(null)
+  const [filter, setFilter] = useState('none')
+  const FILTERS = [['none', 'Normal'], ['grayscale(1)', 'B&W'], ['sepia(0.5) saturate(1.5)', 'Warm'], ['saturate(1.7) contrast(1.08)', 'Vivid']]
+
+  useEffect(() => {
+    let cancelled = false
+    const stop = () => { try { streamRef.current?.getTracks().forEach(t => t.stop()) } catch {} ; streamRef.current = null }
+    const start = async () => {
+      setReady(false); setErr('')
+      stop()
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { setErr('This browser cannot open the camera here.'); return }
+      try {
+        const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: facing }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false })
+        if (cancelled) { try { s.getTracks().forEach(t => t.stop()) } catch {} ; return }
+        streamRef.current = s
+        const v = videoRef.current
+        if (v) { v.srcObject = s; try { await v.play() } catch {} }
+        setReady(true)
+      } catch {
+        if (!cancelled) setErr('Camera blocked or not available. Allow camera permission, or use your phone camera.')
+      }
+    }
+    start()
+    return () => { cancelled = true; stop() }
+  }, [facing])
+
+  const snap = () => {
+    const v = videoRef.current
+    if (!v || !v.videoWidth) return
+    const sc = Math.min(1, 1280 / Math.max(v.videoWidth, v.videoHeight))
+    const w = Math.max(1, Math.round(v.videoWidth * sc)), h = Math.max(1, Math.round(v.videoHeight * sc))
+    const c = document.createElement('canvas'); c.width = w; c.height = h
+    const x = c.getContext('2d')
+    if (filter !== 'none') { try { x.filter = filter } catch {} }
+    if (facing === 'user') { x.translate(w, 0); x.scale(-1, 1) }
+    x.drawImage(v, 0, 0, w, h)
+    setShot(c.toDataURL('image/jpeg', 0.85))
+  }
+  const sendShot = () => {
+    if (!shot) return
+    try {
+      const blob = new Blob([b64ToBuf(String(shot).split(',')[1] || '')], { type: 'image/jpeg' })
+      onSend(blob)
+    } catch { onClose() }
+  }
+
+  return (
+    <div className="fixed inset-0 z-[90] bg-black flex flex-col select-none">
+      <div className="flex items-center justify-between px-4 py-3 shrink-0">
+        <button onClick={onClose} aria-label="Close camera" title="Close" className="w-10 h-10 rounded-full flex items-center justify-center text-white bg-white/10 cursor-pointer"><CloseGlyph size={20} /></button>
+        {!shot && ready && (
+          <button onClick={() => { setShot(null); setFacing(f => f === 'environment' ? 'user' : 'environment') }} aria-label="Flip camera" title="Flip camera"
+            className="h-10 px-4 rounded-full flex items-center gap-1.5 text-xs font-bold text-white bg-white/10 cursor-pointer"><FlipGlyph size={16} /> Flip</button>
+        )}
+      </div>
+      <div className="relative flex-1 min-h-0 overflow-hidden flex items-center justify-center">
+        {shot ? (
+          <img src={shot} alt="Snap preview" className="max-w-full max-h-full object-contain" />
+        ) : (
+          <>
+            <video ref={videoRef} autoPlay playsInline muted className="w-full h-full object-cover"
+              style={{ transform: facing === 'user' ? 'scaleX(-1)' : 'none', filter: filter === 'none' ? undefined : filter }} />
+            {!ready && !err && <p className="absolute text-sm text-slate-300 m-0">Opening camera…</p>}
+            {err && (
+              <div className="absolute inset-0 flex flex-col items-center justify-center px-6 text-center gap-3">
+                <p className="text-sm text-slate-200 m-0">{err}</p>
+                <label className="relative overflow-hidden inline-flex items-center justify-center px-5 py-2.5 rounded-full text-xs font-bold text-white cursor-pointer" style={{ background: ROSE_SOLID }}>
+                  Use phone camera
+                  <input type="file" accept="image/*" capture="environment" onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) onPickFile(f) }}
+                    className="absolute inset-0 w-full h-full opacity-0 cursor-pointer" style={{ fontSize: 0 }} />
+                </label>
+              </div>
+            )}
+          </>
+        )}
+      </div>
+      <div className="shrink-0 px-4 pb-6 pt-3 space-y-4" style={{ background: 'rgba(0,0,0,0.55)' }}>
+        {!shot ? (
+          <>
+            <div className="flex items-center justify-center gap-2 flex-wrap">
+              {FILTERS.map(([k, l]) => (
+                <button key={l} onClick={() => setFilter(k)} className={`px-3 py-1.5 rounded-full text-[11px] font-bold cursor-pointer ${filter === k ? 'text-white' : 'text-slate-300 bg-white/10'}`}
+                  style={filter === k ? { background: ROSE_SOLID } : undefined}>{l}</button>
+              ))}
+            </div>
+            <div className="flex items-center justify-center">
+              <button onClick={snap} disabled={!ready} aria-label="Take photo" title="Take photo"
+                className="w-16 h-16 rounded-full border-4 border-white flex items-center justify-center bg-white/20 disabled:opacity-40 cursor-pointer active:scale-95 transition-transform">
+                <span className="w-12 h-12 rounded-full bg-white block" />
+              </button>
+            </div>
+          </>
+        ) : (
+          <div className="flex items-center justify-center gap-3">
+            <button onClick={() => setShot(null)} className="flex-1 max-w-[180px] py-3 rounded-full text-sm font-bold text-white bg-white/10 cursor-pointer">Retake</button>
+            <button onClick={sendShot} className="flex-1 max-w-[180px] py-3 rounded-full text-sm font-black text-white cursor-pointer" style={{ background: '#00a884' }}>Send</button>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+// Doodle board: draw with finger/mouse, optional photo underneath, sent as an
+// image in the chat (1-1 E2E or room). Eraser uses destination-out so erased
+// areas show the photo/paper through.
+function DoodleBoard({ bg, onClose, onSend }) {
+  const cvRef = useRef(null)
+  const drawingRef = useRef(false)
+  const lastRef = useRef(null)
+  const undoRef = useRef([])
+  const bgImgRef = useRef(null)
+  const [dim, setDim] = useState({ w: 640, h: 640 })
+  const [color, setColor] = useState('#111827')
+  const [size, setSize] = useState(7)
+  const [eraser, setEraser] = useState(false)
+  const [canUndo, setCanUndo] = useState(false)
+  const [dirty, setDirty] = useState(false)
+  const COLORS = ['#111827', '#f43f5e', '#0ea5e9', '#10b981', '#f59e0b', '#8b5cf6']
+
+  useEffect(() => {
+    if (!bg) return
+    const im = new Image()
+    im.onload = () => {
+      bgImgRef.current = im
+      const max = 760
+      const sc = Math.min(1, max / Math.max(im.naturalWidth || 1, im.naturalHeight || 1))
+      const w = Math.max(120, Math.round((im.naturalWidth || 640) * sc))
+      const h = Math.max(120, Math.round((im.naturalHeight || 640) * sc))
+      undoRef.current = []
+      setCanUndo(false)
+      setDim({ w, h })
+    }
+    im.src = bg
+  }, [bg])
+
+  const snapshot = () => {
+    const cv = cvRef.current
+    if (!cv) return
+    try {
+      undoRef.current.push(cv.toDataURL())
+      if (undoRef.current.length > 12) undoRef.current.shift()
+      setCanUndo(true)
+    } catch {}
+  }
+  const pos = (e) => {
+    const cv = cvRef.current
+    const r = cv.getBoundingClientRect()
+    return { x: (e.clientX - r.left) * (cv.width / (r.width || 1)), y: (e.clientY - r.top) * (cv.height / (r.height || 1)) }
+  }
+  const down = (e) => {
+    const cv = cvRef.current
+    if (!cv) return
+    e.preventDefault()
+    try { cv.setPointerCapture(e.pointerId) } catch {}
+    snapshot()
+    setDirty(true)
+    drawingRef.current = true
+    const p = pos(e)
+    lastRef.current = p
+    const x = cv.getContext('2d')
+    x.save()
+    if (eraser) { x.globalCompositeOperation = 'destination-out'; x.strokeStyle = 'rgba(0,0,0,1)'; x.fillStyle = 'rgba(0,0,0,1)' }
+    else { x.globalCompositeOperation = 'source-over'; x.strokeStyle = color; x.fillStyle = color }
+    x.lineWidth = eraser ? size * 3 : size
+    x.lineCap = 'round'; x.lineJoin = 'round'
+    x.beginPath(); x.arc(p.x, p.y, x.lineWidth / 2, 0, Math.PI * 2); x.fill()
+    x.restore()
+  }
+  const move = (e) => {
+    if (!drawingRef.current) return
+    const cv = cvRef.current
+    if (!cv) return
+    e.preventDefault()
+    const p = pos(e)
+    const l = lastRef.current || p
+    const x = cv.getContext('2d')
+    x.save()
+    if (eraser) { x.globalCompositeOperation = 'destination-out'; x.strokeStyle = 'rgba(0,0,0,1)' }
+    else { x.globalCompositeOperation = 'source-over'; x.strokeStyle = color }
+    x.lineWidth = eraser ? size * 3 : size
+    x.lineCap = 'round'; x.lineJoin = 'round'
+    x.beginPath(); x.moveTo(l.x, l.y); x.lineTo(p.x, p.y); x.stroke()
+    x.restore()
+    lastRef.current = p
+  }
+  const up = () => { drawingRef.current = false; lastRef.current = null }
+  const undo = () => {
+    const cv = cvRef.current
+    if (!cv) return
+    const url = undoRef.current.pop()
+    if (!url) return
+    const x = cv.getContext('2d')
+    const im = new Image()
+    im.onload = () => { x.clearRect(0, 0, cv.width, cv.height); x.drawImage(im, 0, 0, cv.width, cv.height) }
+    im.src = url
+    setCanUndo(undoRef.current.length > 0)
+  }
+  const clear = () => {
+    const cv = cvRef.current
+    if (!cv) return
+    snapshot()
+    cv.getContext('2d').clearRect(0, 0, cv.width, cv.height)
+    setDirty(false)
+  }
+  const send = () => {
+    const cv = cvRef.current
+    if (!cv) return
+    const out = document.createElement('canvas')
+    out.width = cv.width; out.height = cv.height
+    const x = out.getContext('2d')
+    x.fillStyle = '#ffffff'; x.fillRect(0, 0, out.width, out.height)
+    const im = bgImgRef.current
+    if (im) {
+      const s = Math.max(out.width / im.naturalWidth, out.height / im.naturalHeight)
+      const dw = im.naturalWidth * s, dh = im.naturalHeight * s
+      x.drawImage(im, (out.width - dw) / 2, (out.height - dh) / 2, dw, dh)
+    }
+    x.drawImage(cv, 0, 0)
+    try { onSend(im ? out.toDataURL('image/jpeg', 0.88) : out.toDataURL('image/png')) } catch { onClose() }
+  }
+
+  const ratio = dim.w / dim.h
+  return (
+    <div className="fixed inset-0 z-[90] bg-black/80 flex items-end sm:items-center justify-center p-2 sm:p-4"
+      onMouseDown={e => { if (e.target === e.currentTarget) onClose() }}>
+      <div className="w-full max-w-sm rounded-3xl border border-white/10 p-3 space-y-3 select-none" style={{ background: '#111827' }}>
+        <div className="flex items-center justify-between px-1">
+          <p className="text-sm font-black text-white m-0">{bg ? 'Doodle on photo' : 'Doodle board'}</p>
+          <button onClick={onClose} aria-label="Close doodle" title="Close" className="w-8 h-8 rounded-full flex items-center justify-center text-slate-300 bg-white/10 cursor-pointer"><CloseGlyph size={16} /></button>
+        </div>
+        <div className="relative mx-auto rounded-2xl overflow-hidden bg-white border border-white/10"
+          style={{ aspectRatio: `${dim.w} / ${dim.h}`, width: '100%', maxWidth: `calc(48vh * ${ratio})` }}>
+          {bg && <img src={bg} alt="" className="absolute inset-0 w-full h-full object-cover pointer-events-none" />}
+          <canvas ref={cvRef} width={dim.w} height={dim.h}
+            onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}
+            className="absolute inset-0 w-full h-full" style={{ touchAction: 'none', cursor: 'crosshair' }} />
+        </div>
+        <div className="flex items-center justify-center gap-2">
+          {COLORS.map(c => (
+            <button key={c} onClick={() => { setColor(c); setEraser(false) }} aria-label={'Color ' + c} title="Pen colour"
+              className={`w-7 h-7 rounded-full cursor-pointer transition-transform ${!eraser && color === c ? 'scale-110 ring-2 ring-white' : 'opacity-90'}`}
+              style={{ background: c, border: '1px solid rgba(255,255,255,0.25)' }} />
+          ))}
+        </div>
+        <div className="flex items-center justify-center gap-1.5 flex-wrap">
+          {[4, 9, 16].map(s => (
+            <button key={s} onClick={() => { setSize(s); setEraser(false) }} aria-label={'Brush ' + s} title={'Brush ' + s}
+              className={`w-9 h-9 rounded-full flex items-center justify-center cursor-pointer ${!eraser && size === s ? 'bg-white/20' : 'bg-white/[0.06]'}`}>
+              <span className="rounded-full bg-white block" style={{ width: Math.max(4, s * 0.9), height: Math.max(4, s * 0.9) }} />
+            </button>
+          ))}
+          <button onClick={() => setEraser(v => !v)} className={`h-9 px-3 rounded-full text-[11px] font-bold cursor-pointer ${eraser ? 'text-white' : 'text-slate-300 bg-white/[0.06]'}`}
+            style={eraser ? { background: ROSE_SOLID } : undefined}>Eraser</button>
+          <button onClick={undo} disabled={!canUndo} className="h-9 px-3 rounded-full text-[11px] font-bold text-slate-300 bg-white/[0.06] disabled:opacity-40 cursor-pointer">Undo</button>
+          <button onClick={clear} className="h-9 px-3 rounded-full text-[11px] font-bold text-slate-300 bg-white/[0.06] cursor-pointer">Clear</button>
+        </div>
+        <div className="flex items-center gap-2">
+          <p className="text-[11px] text-slate-400 m-0 flex-1">{dirty ? 'Looks good — send it!' : 'Draw with your finger or mouse.'}</p>
+          <button onClick={send} disabled={!dirty && !bg} className="py-2.5 px-6 rounded-full text-sm font-black text-white cursor-pointer disabled:opacity-50" style={{ background: '#00a884' }}>Send</button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 export default function stranger_chat() {
   const [stage, setStage] = useState('gate') // gate | matching | chat
   const [adult, setAdult] = useState(false)
@@ -202,6 +539,12 @@ export default function stranger_chat() {
   const [roomLink, setRoomLink] = useState('')
   const [roomPanel, setRoomPanel] = useState(null) // null | 'create' | 'join'
   const [showPics, setShowPics] = useState(false)
+  // in-app camera, doodle board, icebreaker questions
+  const [camOpen, setCamOpen] = useState(false)
+  const [doodleOpen, setDoodleOpen] = useState(false)
+  const [doodleBg, setDoodleBg] = useState(null)
+  const [showIce, setShowIce] = useState(false)
+  const [iceSet, setIceSet] = useState([])
   const [peerAct, setPeerAct] = useState(null) // 'typing…' | 'sending a photo…' | 'recording voice…' | 'Name: …'
   const typingTimerRef = useRef(null)
   const typingOnRef = useRef(false)
@@ -458,6 +801,7 @@ export default function stranger_chat() {
     setUnread(0); setShowJump(false)
     setStage('gate')
     setConn('idle')
+    setCamOpen(false); setDoodleOpen(false); setDoodleBg(null); setShowIce(false)
     setStatus(text || 'Ready — press Start to meet a stranger. 💕')
     setNotice('')
     try { history.replaceState(null, '', window.location.pathname) } catch {}
@@ -893,21 +1237,17 @@ export default function stranger_chat() {
   useEffect(() => () => { try { killSocket() } catch {} }, [killSocket])
 
 
-  const sendText = useCallback(async () => {
-    const t = draft.trim()
+  const sendRawText = useCallback(async (raw) => {
+    const t = String(raw || '').trim()
     if (!t) return
     const ws = wsRef.current
     if (!ws || ws.readyState !== 1) {
-      // socket died mid-sentence: keep the words, reconnect, never silently drop
+      // socket died mid-sentence: reconnect, never silently drop
       setNotice('Not connected — reconnecting. Your message is still here.')
       retryNow()
       return
     }
     try { document.title = 'Stranger Chat - Talk to Strangers Online' } catch {}
-    setDraft('')
-    typingOnRef.current = false
-    if (typingTimerRef.current) clearTimeout(typingTimerRef.current)
-    sendSignal('typing', { state: false })
     push('me', 'text', t)
     if (room) {
       try { ws.send(JSON.stringify({ t: 'room-msg', text: t.slice(0, 2000) })) } catch {}
@@ -922,7 +1262,23 @@ export default function stranger_chat() {
       pendingRef.current.push(t)
       setNotice('Setting up encryption… your message sends by itself in a second. 💕')
     }
-  }, [draft, push, room, sendSignal, retryNow])
+  }, [push, room, retryNow])
+
+  const sendText = useCallback(async () => {
+    const t = draft.trim()
+    if (!t) return
+    const ws = wsRef.current
+    if (!ws || ws.readyState !== 1) {
+      setNotice('Not connected — reconnecting. Your message is still here.')
+      retryNow()
+      return
+    }
+    setDraft('')
+    typingOnRef.current = false
+    if (typingTimerRef.current) clearTimeout(typingTimerRef.current)
+    sendSignal('typing', { state: false })
+    sendRawText(t)
+  }, [draft, sendRawText, sendSignal, retryNow])
 
   // compress any image down under maxBytes (step down quality + size)
   const compressImage = useCallback(async (file, maxBytes) => {
@@ -1289,11 +1645,60 @@ export default function stranger_chat() {
     }
   }, [push, room, sendSignal])
 
+  // ---- in-app camera, doodle board, icebreakers ----
+  const openCam = useCallback(() => { setShowPics(false); setShowIce(false); setCamOpen(true) }, [])
+  const closeCam = useCallback(() => setCamOpen(false), [])
+  const sendCamShot = useCallback(async (blob) => {
+    setCamOpen(false)
+    if (!connected) { setNotice('Reconnecting — try that photo again in a second.'); return }
+    try {
+      const small = blob && blob.size > 900 * 1024 ? await compressImage(blob, 900 * 1024) : blob
+      const r = new FileReader()
+      r.onload = () => deliverImageUrl(r.result)
+      r.readAsDataURL(small)
+    } catch { setNotice('Could not send that photo — try again.') }
+  }, [connected, compressImage, deliverImageUrl])
+  const pickFromCam = useCallback((f) => {
+    setCamOpen(false)
+    if (!connected) { setNotice('Reconnecting — try that photo again in a second.'); return }
+    sendImage(f)
+  }, [connected, sendImage])
+  const openDoodle = useCallback(() => { setShowPics(false); setShowIce(false); setDoodleBg(null); setDoodleOpen(true) }, [])
+  const closeDoodle = useCallback(() => { setDoodleOpen(false); setDoodleBg(null) }, [])
+  const doodleOnPending = useCallback(() => {
+    if (!pendingImg) return
+    setShowPics(false); setShowIce(false)
+    setDoodleBg(pendingImg.url)
+    setDoodleOpen(true)
+  }, [pendingImg])
+  const sendDoodle = useCallback((url) => {
+    const hadPending = !!pendingImg
+    setDoodleOpen(false); setDoodleBg(null)
+    if (hadPending) cancelPendingImg()
+    if (!connected) { setNotice('Reconnecting — try sending the doodle again in a second.'); return }
+    deliverImageUrl(url)
+  }, [connected, deliverImageUrl, cancelPendingImg, pendingImg])
+  const rollIce = useCallback(() => {
+    const arr = [...ICEBREAKERS]
+    for (let i = arr.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [arr[i], arr[j]] = [arr[j], arr[i]] }
+    setIceSet(arr.slice(0, 4))
+  }, [])
+  const toggleIce = useCallback(() => {
+    setShowPics(false)
+    if (!showIce) rollIce()
+    setShowIce(v => !v)
+  }, [showIce, rollIce])
+  const sendIce = useCallback((q) => {
+    setShowIce(false)
+    sendRawText('🎲 ' + q)
+  }, [sendRawText])
+
   const doNext = useCallback(() => {
     closeCall()
     try { rvLeave(true) } catch {}
     hidePeerAct()
     setPendingImg(null)
+    setCamOpen(false); setDoodleOpen(false); setDoodleBg(null); setShowIce(false)
     setUnread(0); setShowJump(false)
     typingOnRef.current = false
     pendingRef.current = []
@@ -1373,7 +1778,8 @@ export default function stranger_chat() {
         { q: 'How can I talk with strangers online here?', a: 'Confirm 18+, pick I-am (Male/Female) and who you want to meet, press Start. The server pairs you 1-1 with a random stranger in seconds. Chat with text, images and voice notes, or tap the phone icon for a live voice call. Press Next anytime to meet someone new.' },
         { q: 'Is this stranger chat free? Do I need an account?', a: 'Yes, completely free with no signup, no download and no name required. Open the page, select Male or Female, and start talking to strangers instantly — on mobile or desktop.' },
         { q: 'Is this a good Omegle alternative?', a: 'Yes. Since Omegle shut down, people looking for random chat want the same thrill without the risks. Here you get instant 1-1 matching, Next/Report buttons, 18+ gating, human moderation and end-to-end encrypted 1-1 chats — safer than Omegle ever was.' },
-        { q: 'Can I do random video chat here?', a: 'Right now this page offers text chat, images, voice notes and live voice calls — no video yet, which also keeps it safer and lighter on mobile data. Voice calls run peer-to-peer and are never recorded.' },
+        { q: 'Can I do random video chat here?', a: 'Right now this page offers text chat, images, voice notes and live voice calls — no video calls yet, which also keeps it safer and lighter on mobile data. You can still snap a photo with the in-app camera (live preview, flip, simple filters) and share it instantly. Voice calls run peer-to-peer and are never recorded.' },
+        { q: 'What is the doodle board?', a: 'Tap the pen button in the chat to open a drawing board. Sketch with your finger or mouse in six colours, change brush size, erase, undo or clear — then hit Send and your drawing lands in the chat as an image for your stranger (or your group room) to see. You can even doodle on top of a photo before sending it.' },
         { q: 'Can I talk to strangers in India?', a: 'Yes. Most chatters here are from India, so you will mostly meet people from Indian cities — great for English practice, late-night timepass or making new friends. It also works worldwide in any modern browser.' },
         { q: 'Is it 18+ only?', a: 'Yes. This page is strictly 18+. You must confirm your age before chatting, per our safety policy.' },
         { q: 'Is my chat private?', a: 'Random 1-1 chats use ECDH + AES-GCM end-to-end encryption. The server only relays ciphertext and stores nothing — no logs, no images, no recordings.' },
@@ -1387,7 +1793,7 @@ export default function stranger_chat() {
       howItWorks={[
         'Confirm 18+, choose I-am (Male/Female) and who to meet — no signup needed.',
         'Press Start — the server pairs you with a random stranger 1-1 in seconds.',
-        'Chat with text, images and voice notes. Tap the phone icon for a live voice call.',
+        'Chat with text, images, voice notes and doodles. Snap with the in-app camera, draw on the doodle board, or tap the phone icon for a live voice call.',
         'Use Next, Report or End anytime. Stay anonymous, share nothing personal.',
       ]}
       schema={{
@@ -1642,6 +2048,17 @@ export default function stranger_chat() {
               {notice && (
                 <div className="absolute bottom-full left-2 right-2 mb-2 z-30 rounded-xl px-3 py-2 text-[11px] leading-snug text-amber-100 bg-[#3a2a12] border border-amber-500/30 shadow-xl">{notice}</div>
               )}
+              {showIce && (
+                <div className="absolute bottom-full left-0 right-0 z-20 px-3 py-2.5 border-t border-white/10 shadow-xl space-y-1.5" style={{ background: '#1f2c34' }}>
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-bold text-slate-300">🎲 Tap one to ask your stranger</span>
+                    <button onClick={rollIce} className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-white/10 text-slate-200 cursor-pointer">Shuffle</button>
+                  </div>
+                  {iceSet.map((q, i) => (
+                    <button key={i} onClick={() => sendIce(q)} className="block w-full text-left text-[12px] leading-snug text-slate-100 bg-white/[0.06] hover:bg-white/10 border border-white/10 rounded-xl px-3 py-2 cursor-pointer">{q}</button>
+                  ))}
+                </div>
+              )}
               {showPics && (
                 <div className="absolute bottom-full left-0 right-0 z-20 flex gap-2 px-3 py-2 border-t border-white/10 overflow-x-auto shadow-xl" style={{ background: '#1f2c34' }}>
                   {PICS.map((p) => (
@@ -1662,6 +2079,7 @@ export default function stranger_chat() {
                   <div className="flex gap-1.5 flex-wrap">
                     <button onClick={sendImgCompressed} className="text-[11px] font-black px-3 py-1.5 rounded-full text-white shrink-0 cursor-pointer" style={{ background: ROSE_SOLID }}>Compressed</button>
                     <button onClick={sendImgOriginal} className="text-[11px] font-bold px-3 py-1.5 rounded-full bg-white/[0.08] border border-white/10 text-slate-200 shrink-0">Original</button>
+                    <button onClick={doodleOnPending} className="text-[11px] font-bold px-3 py-1.5 rounded-full bg-white/[0.08] border border-white/10 text-slate-200 shrink-0 cursor-pointer">✏️ Doodle</button>
                     <button onClick={cancelPendingImg} className="text-[11px] px-3 py-1 text-slate-500 shrink-0">Cancel</button>
                   </div>
                 </div>
@@ -1684,17 +2102,15 @@ export default function stranger_chat() {
                     style={{ background: '#00a884' }}>➤</button>
                 </div>
                 <div className="order-2 sm:order-none flex items-center gap-1 sm:gap-1.5 w-full sm:w-auto sm:ml-1 justify-start sm:justify-normal">
-                  <button onClick={() => setShowPics(v => !v)} title="Stickers" aria-label="Stickers" className={`w-10 h-10 sm:w-9 sm:h-9 shrink-0 flex items-center justify-center rounded-full transition-all active:scale-95 cursor-pointer ${showPics ? 'text-green-300 bg-white/10' : 'text-slate-400 hover:text-green-300 hover:bg-white/10'}`}><SmileGlyph /></button>
+                  <button onClick={() => { if (!showPics) setShowIce(false); setShowPics(!showPics) }} title="Stickers" aria-label="Stickers" className={`w-10 h-10 sm:w-9 sm:h-9 shrink-0 flex items-center justify-center rounded-full transition-all active:scale-95 cursor-pointer ${showPics ? 'text-green-300 bg-white/10' : 'text-slate-400 hover:text-green-300 hover:bg-white/10'}`}><SmileGlyph /></button>
                   <label className="w-10 h-10 sm:w-9 sm:h-9 shrink-0 flex items-center justify-center rounded-full text-slate-400 hover:text-green-300 hover:bg-white/10 active:scale-95 transition-all cursor-pointer relative overflow-hidden" title="Send image from gallery">
                     <ImgGlyph />
                     <input type="file" accept="image/*" onChange={e => { sendImage(e.target.files?.[0]); e.target.value = '' }}
                       className="absolute inset-0 w-full h-full opacity-0 cursor-pointer" style={{ fontSize: 0 }} />
                   </label>
-                  <label className="w-10 h-10 sm:w-9 sm:h-9 shrink-0 flex items-center justify-center rounded-full text-slate-400 hover:text-green-300 hover:bg-white/10 active:scale-95 transition-all cursor-pointer relative overflow-hidden" title="Take a photo">
-                    <CamGlyph />
-                    <input type="file" accept="image/*" capture="environment" onChange={e => { sendImage(e.target.files?.[0]); e.target.value = '' }}
-                      className="absolute inset-0 w-full h-full opacity-0 cursor-pointer" style={{ fontSize: 0 }} />
-                  </label>
+                  <button onClick={openCam} title="Open camera inside the app" aria-label="Open in-app camera" className="w-10 h-10 sm:w-9 sm:h-9 shrink-0 flex items-center justify-center rounded-full text-slate-400 hover:text-green-300 hover:bg-white/10 active:scale-95 transition-all cursor-pointer"><CamGlyph /></button>
+                  <button onClick={openDoodle} title="Doodle board — draw and share" aria-label="Open doodle board" className="w-10 h-10 sm:w-9 sm:h-9 shrink-0 flex items-center justify-center rounded-full text-slate-400 hover:text-green-300 hover:bg-white/10 active:scale-95 transition-all cursor-pointer"><PenGlyph /></button>
+                  <button onClick={toggleIce} title="Icebreaker question" aria-label="Icebreaker questions" className={`w-10 h-10 sm:w-9 sm:h-9 shrink-0 flex items-center justify-center rounded-full transition-all active:scale-95 cursor-pointer ${showIce ? 'text-green-300 bg-white/10' : 'text-slate-400 hover:text-green-300 hover:bg-white/10'}`}><DiceGlyph /></button>
                   <button onClick={toggleRec} title="Voice note" aria-label="Voice note" className={`w-10 h-10 sm:w-9 sm:h-9 shrink-0 flex items-center justify-center rounded-full transition-all active:scale-95 cursor-pointer ${rec ? 'bg-green-500/20 text-green-300 animate-pulse' : 'text-slate-400 hover:text-green-300 hover:bg-white/10'}`}><MicGlyph /></button>
                   {!room && <button onClick={startCall} title="Voice call" aria-label="Voice call" className="w-10 h-10 sm:w-9 sm:h-9 shrink-0 flex items-center justify-center rounded-full text-slate-400 hover:text-green-300 hover:bg-white/10 active:scale-95 transition-all cursor-pointer"><PhoneGlyph /></button>}
                   {room && <button onClick={rvToggle} title={rvOn ? 'Leave group voice' : 'Join group voice'} aria-label="Group voice" className={`w-10 h-10 sm:w-9 sm:h-9 shrink-0 flex items-center justify-center rounded-full active:scale-95 transition-all cursor-pointer ${rvOn ? 'bg-green-500/25 text-green-300 animate-pulse' : 'text-slate-400 hover:text-green-300 hover:bg-white/10'}`}><PhoneGlyph /></button>}
@@ -1746,6 +2162,9 @@ export default function stranger_chat() {
             </div>
           </div>
         )}
+
+        {camOpen && <CameraSnap onClose={closeCam} onSend={sendCamShot} onPickFile={pickFromCam} />}
+        {doodleOpen && <DoodleBoard bg={doodleBg} onClose={closeDoodle} onSend={sendDoodle} />}
 
         <div className="bg-[#111827] border border-white/10 rounded-2xl p-5">
           <h2 className="font-bold text-white text-[15px] m-0 mb-2">The Omegle alternative that keeps you anonymous</h2>
