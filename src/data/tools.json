@@ -10250,6 +10250,31 @@
         "all",
         "social"
       ]
+    },
+    {
+      "slug": "terminal-zero",
+      "title": "Terminal Zero \u2014 Free Bloomberg Terminal Alternative",
+      "icon": "\ud83d\udcca",
+      "desc": "Free, open-source Bloomberg Terminal alternative: 30 Bloomberg-style commands, 46 free data sources, world indices, FX, commodities, rates, macro, crypto and SEC filings. No signup, no API key.",
+      "href": "/terminal-zero/",
+      "tags": [
+        "stock",
+        "market",
+        "trading",
+        "bloomberg",
+        "terminal",
+        "finance",
+        "crypto",
+        "forex",
+        "macro",
+        "indices",
+        "free",
+        "data"
+      ],
+      "cats": [
+        "all",
+        "finance"
+      ]
     }
   ],
   "categories": {
