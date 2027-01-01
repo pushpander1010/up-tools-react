@@ -71,7 +71,7 @@ export default function terminal_zero() {
                 {full ? 'Exit full screen' : 'Full screen'}
               </button>
               <a
-                href="/terminal-zero/app.html"
+                href="/terminal-zero/app/"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="px-4 py-2 rounded-xl border border-white/15 text-slate-200 font-semibold text-xs hover:bg-white/5 transition-all"
@@ -85,7 +85,7 @@ export default function terminal_zero() {
         <div className={full ? 'fixed inset-0 z-[999] bg-black' : 'rounded-2xl overflow-hidden border border-white/10 bg-black'}>
           <iframe
             title="Terminal Zero \u2014 free Bloomberg Terminal alternative"
-            src="/terminal-zero/app.html"
+            src="/terminal-zero/app/"
             className="w-full block"
             style={{ height: full ? '100vh' : '78vh', minHeight: '560px', border: 0 }}
             allow="clipboard-write"
